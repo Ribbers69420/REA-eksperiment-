@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  Activity,
   ClipboardList,
   Database,
   FileCode2,
@@ -15,12 +16,14 @@ import {
   X,
 } from 'lucide-react';
 import { OFFLINE_CHECKLIST_STEPS } from '@/lib/win11-workbench';
+import type { ReadinessReport } from '@/lib/readiness-engine';
 import {
   resetWin11Checklist,
   toggleWin11ChecklistStep,
   useWin11Checklist,
 } from '@/lib/win11-local-store';
 import { useFirebase } from './FirebaseProvider';
+import { AiReadinessDashboard } from './AiReadinessDashboard';
 import { Win11OfflineBuilder, Win11SubView } from './Win11OfflineBuilder';
 import { Win11OverviewAndChecklistView } from './Win11OverviewAndChecklistView';
 import { CrossPlatformInstallerView } from './CrossPlatformInstallerView';
@@ -29,6 +32,7 @@ import { DoctorAndResearchView } from './DoctorAndResearchView';
 import { SavedWorkspaceView } from './SavedWorkspaceView';
 
 type NavSectionId =
+  | 'ai_readiness'
   | 'win11_offline'
   | 'win11_overview'
   | 'installer'
@@ -42,6 +46,12 @@ const NAV_ITEMS: {
   breadcrumb: string;
   icon: React.ComponentType<{ className?: string }>;
 }[] = [
+  {
+    id: 'ai_readiness',
+    label: 'AI Readiness',
+    breadcrumb: 'Diagnostics / AI Readiness & 3D Topology',
+    icon: Activity,
+  },
   {
     id: 'win11_offline',
     label: 'Win11 Offline System',
@@ -84,8 +94,12 @@ export function WorkbenchShell() {
   const { user, signingIn, authError, signInWithGoogle, signOutUser, clearAuthError, configs, runbooks } =
     useFirebase();
   const checkedSteps = useWin11Checklist();
-  const [activeNav, setActiveNav] = useState<NavSectionId>('win11_offline');
+  const [activeNav, setActiveNav] = useState<NavSectionId>('ai_readiness');
   const [win11SubView, setWin11SubView] = useState<Win11SubView>('winrea_bundle');
+  const [readinessSummary, setReadinessSummary] = useState<{
+    score: number;
+    status: ReadinessReport['overallStatus'];
+  } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -111,6 +125,20 @@ export function WorkbenchShell() {
     setActiveNav('win11_offline');
     setMobileMenuOpen(false);
   };
+
+  const handleReportUpdated = (report: ReadinessReport) => {
+    setReadinessSummary({
+      score: report.overallScore,
+      status: report.overallStatus,
+    });
+  };
+
+  const readinessBadgeClass =
+    readinessSummary?.status === 'ready'
+      ? 'bg-emerald-100 text-emerald-800'
+      : readinessSummary?.status === 'warning'
+      ? 'bg-amber-100 text-amber-800'
+      : 'bg-red-100 text-red-800';
 
   return (
     <div className="min-h-screen flex bg-slate-50 text-slate-900">
@@ -141,6 +169,13 @@ export function WorkbenchShell() {
                   <Icon className="w-4 h-4 shrink-0" />
                   <span className="truncate">{item.label}</span>
                 </span>
+                {item.id === 'ai_readiness' && readinessSummary && (
+                  <span
+                    className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded shrink-0 ${readinessBadgeClass}`}
+                  >
+                    {readinessSummary.score}%
+                  </span>
+                )}
                 {item.id === 'win11_overview' && (
                   <span
                     className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded shrink-0 ${
@@ -217,6 +252,13 @@ export function WorkbenchShell() {
                         <Icon className="w-4 h-4 shrink-0" />
                         <span className="truncate">{item.label}</span>
                       </span>
+                      {item.id === 'ai_readiness' && readinessSummary && (
+                        <span
+                          className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded shrink-0 ${readinessBadgeClass}`}
+                        >
+                          {readinessSummary.score}%
+                        </span>
+                      )}
                       {item.id === 'win11_overview' && (
                         <span className="font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
                           {checklistDone}/{checklistTotal}
@@ -307,6 +349,12 @@ export function WorkbenchShell() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
           >
+            {activeNav === 'ai_readiness' && (
+              <AiReadinessDashboard
+                onReportUpdated={handleReportUpdated}
+                onToast={showToast}
+              />
+            )}
             {activeNav === 'win11_offline' && (
               <Win11OfflineBuilder
                 subView={win11SubView}
