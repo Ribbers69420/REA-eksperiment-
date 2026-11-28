@@ -45,11 +45,13 @@ export function CodeArtifactBox({
   return (
     <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
       <div className="flex items-center justify-between gap-4 px-4 py-2.5 bg-slate-50 border-b border-slate-200">
-        <div className="flex items-center gap-2 text-xs text-slate-600 min-w-0">
-          <span className="font-mono font-medium text-slate-900 truncate">{filename}</span>
-          <span aria-hidden="true">·</span>
-          <span className="whitespace-nowrap shrink-0">{languageLabel}</span>
-          <span aria-hidden="true">·</span>
+        <div className="flex items-center gap-2 text-xs text-slate-600 min-w-0 overflow-hidden">
+          <span className="font-mono font-medium text-slate-900 whitespace-nowrap shrink-0">
+            {filename}
+          </span>
+          <span aria-hidden="true" className="shrink-0">·</span>
+          <span className="truncate">{languageLabel}</span>
+          <span aria-hidden="true" className="shrink-0">·</span>
           <span className="font-mono tabular-nums whitespace-nowrap shrink-0">
             {lineCount} lines
           </span>

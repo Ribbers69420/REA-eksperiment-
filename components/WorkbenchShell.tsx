@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
+  ClipboardList,
   Database,
   FileCode2,
   HardDrive,
@@ -13,14 +14,27 @@ import {
   Stethoscope,
   X,
 } from 'lucide-react';
+import { OFFLINE_CHECKLIST_STEPS } from '@/lib/win11-workbench';
+import {
+  resetWin11Checklist,
+  toggleWin11ChecklistStep,
+  useWin11Checklist,
+} from '@/lib/win11-local-store';
 import { useFirebase } from './FirebaseProvider';
-import { Win11OfflineBuilder } from './Win11OfflineBuilder';
+import { Win11OfflineBuilder, Win11SubView } from './Win11OfflineBuilder';
+import { Win11OverviewAndChecklistView } from './Win11OverviewAndChecklistView';
 import { CrossPlatformInstallerView } from './CrossPlatformInstallerView';
 import { SetupAndEngineView } from './SetupAndEngineView';
 import { DoctorAndResearchView } from './DoctorAndResearchView';
 import { SavedWorkspaceView } from './SavedWorkspaceView';
 
-type NavSectionId = 'win11_offline' | 'installer' | 'setup_engines' | 'doctor_research' | 'workspace';
+type NavSectionId =
+  | 'win11_offline'
+  | 'win11_overview'
+  | 'installer'
+  | 'setup_engines'
+  | 'doctor_research'
+  | 'workspace';
 
 const NAV_ITEMS: {
   id: NavSectionId;
@@ -33,6 +47,12 @@ const NAV_ITEMS: {
     label: 'Win11 Offline System',
     breadcrumb: 'WinREA / Offline Windows 11 System',
     icon: HardDrive,
+  },
+  {
+    id: 'win11_overview',
+    label: 'Win11 Matrix & Steps',
+    breadcrumb: 'Win11 / Compatibility Matrix & Air-Gap Checklist',
+    icon: ClipboardList,
   },
   {
     id: 'installer',
@@ -49,7 +69,7 @@ const NAV_ITEMS: {
   {
     id: 'doctor_research',
     label: 'Doctor & Grounding',
-    breadcrumb: 'REA / Readiness Doctor & Live Grounding',
+    breadcrumb: 'REA / Readiness Doctor, KB & Grounding',
     icon: Stethoscope,
   },
   {
@@ -63,9 +83,14 @@ const NAV_ITEMS: {
 export function WorkbenchShell() {
   const { user, signingIn, authError, signInWithGoogle, signOutUser, clearAuthError, configs, runbooks } =
     useFirebase();
+  const checkedSteps = useWin11Checklist();
   const [activeNav, setActiveNav] = useState<NavSectionId>('win11_offline');
+  const [win11SubView, setWin11SubView] = useState<Win11SubView>('winrea_bundle');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const checklistTotal = OFFLINE_CHECKLIST_STEPS.length;
+  const checklistDone = OFFLINE_CHECKLIST_STEPS.filter((s) => Boolean(checkedSteps[s.id])).length;
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -78,6 +103,12 @@ export function WorkbenchShell() {
 
   const handleSelectNav = (id: NavSectionId) => {
     setActiveNav(id);
+    setMobileMenuOpen(false);
+  };
+
+  const handleJumpToBuilder = (mode: 'powershell' | 'mcp') => {
+    setWin11SubView(mode);
+    setActiveNav('win11_offline');
     setMobileMenuOpen(false);
   };
 
@@ -100,7 +131,7 @@ export function WorkbenchShell() {
                 key={item.id}
                 type="button"
                 onClick={() => handleSelectNav(item.id)}
-                className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
+                className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
                   active
                     ? 'bg-blue-50 text-blue-800'
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -110,6 +141,17 @@ export function WorkbenchShell() {
                   <Icon className="w-4 h-4 shrink-0" />
                   <span className="truncate">{item.label}</span>
                 </span>
+                {item.id === 'win11_overview' && (
+                  <span
+                    className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded shrink-0 ${
+                      checklistDone === checklistTotal
+                        ? 'bg-emerald-100 text-emerald-800'
+                        : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {checklistDone}/{checklistTotal}
+                  </span>
+                )}
                 {item.id === 'workspace' && user && (
                   <span className="font-mono text-xs tabular-nums text-slate-500">
                     {configs.length + runbooks.length}
@@ -165,14 +207,21 @@ export function WorkbenchShell() {
                       key={item.id}
                       type="button"
                       onClick={() => handleSelectNav(item.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-2.5 text-sm font-medium rounded-md transition-colors ${
+                      className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 text-sm font-medium rounded-md transition-colors ${
                         active
                           ? 'bg-blue-50 text-blue-800'
                           : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                       }`}
                     >
-                      <Icon className="w-4 h-4 shrink-0" />
-                      <span>{item.label}</span>
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="truncate">{item.label}</span>
+                      </span>
+                      {item.id === 'win11_overview' && (
+                        <span className="font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                          {checklistDone}/{checklistTotal}
+                        </span>
+                      )}
                     </button>
                   );
                 })}
@@ -258,7 +307,22 @@ export function WorkbenchShell() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
           >
-            {activeNav === 'win11_offline' && <Win11OfflineBuilder onSavedToast={showToast} />}
+            {activeNav === 'win11_offline' && (
+              <Win11OfflineBuilder
+                subView={win11SubView}
+                onSubViewChange={setWin11SubView}
+                onSavedToast={showToast}
+              />
+            )}
+            {activeNav === 'win11_overview' && (
+              <Win11OverviewAndChecklistView
+                checkedSteps={checkedSteps}
+                onToggleStep={toggleWin11ChecklistStep}
+                onResetSteps={resetWin11Checklist}
+                onJumpToBuilder={handleJumpToBuilder}
+                onToast={showToast}
+              />
+            )}
             {activeNav === 'installer' && <CrossPlatformInstallerView onSavedToast={showToast} />}
             {activeNav === 'setup_engines' && <SetupAndEngineView onSavedToast={showToast} />}
             {activeNav === 'doctor_research' && <DoctorAndResearchView onSavedToast={showToast} />}

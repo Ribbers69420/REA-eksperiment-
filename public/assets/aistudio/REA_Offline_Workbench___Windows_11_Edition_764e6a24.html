@@ -1,0 +1,3173 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>REA Offline Workbench — Windows 11 Edition</title>
+  <!-- 100% offline, selvstændig HTML5-applikation uden eksterne afhængigheder -->
+  <style>
+    /* =========================================================================
+       DESIGN TOKENS & PERMANENT DARK MODE PALETTE
+       Midnight Slate (#0F1115), Material Dark (#121212), Elevated Dark (#181C24)
+       Ingen ren #000000 baggrund nogen steder.
+       ========================================================================= */
+    :root {
+      --bg-canvas: #0F1115;
+      --bg-surface: #121212;
+      --bg-elevated: #181C24;
+      --bg-elevated-hover: #1E2430;
+      --bg-input: #141820;
+      --bg-code: #11151C;
+
+      --border-subtle: #262C38;
+      --border-strong: #343D4F;
+
+      --text-primary: #E6EAF0;
+      --text-secondary: #9AA4B2;
+      --text-muted: #707B8C;
+
+      --accent-cyan: #38BDF8;
+      --accent-cyan-dim: rgba(56, 189, 248, 0.14);
+      --accent-cyan-border: rgba(56, 189, 248, 0.35);
+
+      --status-emerald: #34D399;
+      --status-emerald-dim: rgba(52, 211, 153, 0.13);
+      --status-emerald-border: rgba(52, 211, 153, 0.32);
+
+      --status-amber: #FBBF24;
+      --status-amber-dim: rgba(251, 191, 36, 0.13);
+      --status-amber-border: rgba(251, 191, 36, 0.34);
+
+      --status-red: #F87171;
+      --status-red-dim: rgba(248, 113, 113, 0.13);
+      --status-red-border: rgba(248, 113, 113, 0.34);
+
+      --font-ui: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'Cascadia Code', 'JetBrains Mono', 'Consolas', ui-monospace, monospace;
+
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --shadow-card: 0 4px 18px rgba(7, 9, 14, 0.35);
+      --shadow-toast: 0 10px 28px rgba(7, 9, 14, 0.55);
+
+      --titlebar-h: 52px;
+      --rail-w: 276px;
+      --transition-fast: 150ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    /* =========================================================================
+       RESET & BASE TYPOGRAPHY
+       ========================================================================= */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 14px;
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    h1, h2, h3, h4, p {
+      margin-top: 0;
+    }
+
+    code, pre, .mono {
+      font-family: var(--font-mono);
+    }
+
+    code.inline {
+      background: rgba(56, 189, 248, 0.10);
+      color: #BAE6FD;
+      border: 1px solid rgba(56, 189, 248, 0.2);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 0.88em;
+      word-break: break-word;
+    }
+
+    /* Custom Scrollbar til Windows 11 mørkt tema */
+    ::-webkit-scrollbar {
+      width: 9px;
+      height: 9px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg-canvas);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2C3444;
+      border-radius: 99px;
+      border: 2px solid var(--bg-canvas);
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3E485E;
+    }
+
+    /* =========================================================================
+       WINDOWS 11 APP SHELL: TITLEBAR + LEFT RAIL + WORKSPACE
+       ========================================================================= */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      min-height: 100vh;
+    }
+
+    /* Top Titlebar / Status Strip */
+    .titlebar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: var(--titlebar-h);
+      background: rgba(18, 18, 18, 0.94);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      z-index: 50;
+      gap: 12px;
+    }
+
+    .titlebar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .menu-toggle {
+      display: none;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background var(--transition-fast), border-color var(--transition-fast);
+    }
+    .menu-toggle:hover {
+      background: var(--bg-elevated-hover);
+      border-color: var(--border-strong);
+    }
+
+    .app-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(52, 211, 153, 0.14));
+      border: 1px solid var(--accent-cyan-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--accent-cyan);
+      flex-shrink: 0;
+    }
+
+    .brand-title {
+      font-weight: 650;
+      font-size: 14.5px;
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .brand-sub {
+      color: var(--text-secondary);
+      font-weight: 400;
+      margin-left: 6px;
+      font-size: 12.5px;
+    }
+
+    .titlebar-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--status-emerald);
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.22);
+      flex-shrink: 0;
+    }
+
+    /* Main Body Split */
+    .shell-body {
+      display: flex;
+      padding-top: var(--titlebar-h);
+      min-height: 100vh;
+    }
+
+    /* Left Navigation Rail */
+    .nav-rail {
+      position: fixed;
+      top: var(--titlebar-h);
+      left: 0;
+      bottom: 0;
+      width: var(--rail-w);
+      background: var(--bg-surface);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 14px 12px;
+      overflow-y: auto;
+      z-index: 40;
+      transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .nav-section-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+      padding: 6px 12px 8px;
+    }
+
+    .nav-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .nav-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      width: 100%;
+      text-align: left;
+      padding: 11px 12px;
+      border-radius: var(--radius-md);
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-ui);
+      font-size: 13.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
+    }
+
+    .nav-item:hover {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+    }
+
+    .nav-item.active {
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      border-color: var(--border-subtle);
+      font-weight: 600;
+    }
+
+    /* Windows 11 Fluent active indicator bar */
+    .nav-item.active::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 9px;
+      bottom: 9px;
+      width: 3px;
+      border-radius: 99px;
+      background: var(--accent-cyan);
+    }
+
+    .nav-item svg {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      color: var(--text-muted);
+      transition: color var(--transition-fast);
+    }
+
+    .nav-item.active svg,
+    .nav-item:hover svg {
+      color: var(--accent-cyan);
+    }
+
+    .nav-badge {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 99px;
+      background: var(--accent-cyan-dim);
+      color: var(--accent-cyan);
+      font-weight: 600;
+    }
+
+    .nav-footer {
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .rail-info-box {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 12px;
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .rail-info-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 3px 0;
+    }
+    .rail-info-row strong {
+      color: var(--text-primary);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .nav-backdrop {
+      display: none;
+      position: fixed;
+      inset: var(--titlebar-h) 0 0 0;
+      background: rgba(15, 17, 21, 0.72);
+      z-index: 35;
+    }
+    .nav-backdrop.open {
+      display: block;
+    }
+
+    /* Main Workspace */
+    .workspace {
+      flex: 1;
+      margin-left: var(--rail-w);
+      padding: 26px 32px 64px;
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    .workspace-inner {
+      max-width: 1140px;
+      margin: 0 auto;
+    }
+
+    .view-panel {
+      display: none;
+      animation: fadeSlide 180ms ease-out;
+    }
+    .view-panel.active {
+      display: block;
+    }
+
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =========================================================================
+       SHARED UI COMPONENTS: HEADERS, CARDS, BADGES, BUTTONS, TABLES
+       ========================================================================= */
+    .page-header {
+      margin-bottom: 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .page-title {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+      color: var(--text-primary);
+    }
+
+    .page-subtitle {
+      color: var(--text-secondary);
+      font-size: 14px;
+      margin-bottom: 0;
+      max-width: 760px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    .card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 20px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 18px;
+    }
+
+    .card-surface {
+      background: var(--bg-surface);
+    }
+
+    .card-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 650;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      color: var(--text-primary);
+    }
+
+    .card-desc {
+      color: var(--text-secondary);
+      font-size: 13.5px;
+      margin-bottom: 14px;
+    }
+
+    /* Callouts */
+    .callout {
+      display: flex;
+      gap: 12px;
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 16px;
+      font-size: 13.5px;
+    }
+    .callout svg {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .callout-cyan {
+      background: var(--accent-cyan-dim);
+      border-color: var(--accent-cyan-border);
+    }
+    .callout-cyan svg { color: var(--accent-cyan); }
+
+    .callout-emerald {
+      background: var(--status-emerald-dim);
+      border-color: var(--status-emerald-border);
+    }
+    .callout-emerald svg { color: var(--status-emerald); }
+
+    .callout-amber {
+      background: var(--status-amber-dim);
+      border-color: var(--status-amber-border);
+    }
+    .callout-amber svg { color: var(--status-amber); }
+
+    .callout-red {
+      background: var(--status-red-dim);
+      border-color: var(--status-red-border);
+    }
+    .callout-red svg { color: var(--status-red); }
+
+    .callout-body strong {
+      display: block;
+      margin-bottom: 3px;
+      color: var(--text-primary);
+    }
+    .callout-body p {
+      margin: 0;
+      color: var(--text-secondary);
+    }
+    .callout-body p + p {
+      margin-top: 6px;
+    }
+
+    /* Badges / Tags */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      font-family: var(--font-mono);
+      white-space: nowrap;
+    }
+    .badge-cyan {
+      background: var(--accent-cyan-dim);
+      color: var(--accent-cyan);
+      border: 1px solid var(--accent-cyan-border);
+    }
+    .badge-emerald {
+      background: var(--status-emerald-dim);
+      color: var(--status-emerald);
+      border: 1px solid var(--status-emerald-border);
+    }
+    .badge-amber {
+      background: var(--status-amber-dim);
+      color: var(--status-amber);
+      border: 1px solid var(--status-amber-border);
+    }
+    .badge-red {
+      background: var(--status-red-dim);
+      color: var(--status-red);
+      border: 1px solid var(--status-red-border);
+    }
+    .badge-muted {
+      background: rgba(154, 164, 178, 0.12);
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    /* Buttons */
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 36px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: var(--text-primary);
+      transition: background var(--transition-fast), border-color var(--transition-fast), transform 80ms ease;
+      white-space: nowrap;
+    }
+    .btn:hover {
+      background: var(--bg-elevated-hover);
+      border-color: var(--border-strong);
+    }
+    .btn:active {
+      transform: translateY(1px);
+    }
+    .btn svg {
+      width: 15px;
+      height: 15px;
+      flex-shrink: 0;
+    }
+
+    .btn-primary {
+      background: var(--accent-cyan);
+      border-color: var(--accent-cyan);
+      color: #0B1220;
+    }
+    .btn-primary:hover {
+      background: #67D1FB;
+      border-color: #67D1FB;
+    }
+
+    .btn-danger-ghost {
+      background: transparent;
+      border-color: var(--status-red-border);
+      color: var(--status-red);
+    }
+    .btn-danger-ghost:hover {
+      background: var(--status-red-dim);
+    }
+
+    .btn-sm {
+      min-height: 30px;
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+
+    /* Tables */
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13.5px;
+    }
+
+    thead th {
+      background: #161A22;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 650;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: top;
+      color: var(--text-primary);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover {
+      background: rgba(255, 255, 255, 0.018);
+    }
+
+    /* Code Blocks & Syntax Highlighting */
+    .code-box {
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--bg-code);
+      overflow: hidden;
+      margin-top: 10px;
+    }
+
+    .code-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      background: #151922;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .code-lang {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      letter-spacing: 0.04em;
+    }
+
+    pre.code-pre {
+      margin: 0;
+      padding: 14px 16px;
+      overflow-x: auto;
+      font-size: 12.8px;
+      line-height: 1.62;
+      color: var(--text-primary);
+      tab-size: 2;
+    }
+
+    /* Syntax Token Colors */
+    .tok-comment { color: #6E7B8F; font-style: italic; }
+    .tok-keyword { color: #C084FC; font-weight: 600; }
+    .tok-var { color: #38BDF8; }
+    .tok-string { color: #34D399; }
+    .tok-flag { color: #FBBF24; }
+    .tok-num { color: #FB923C; }
+    .tok-key { color: #7DD3FC; }
+    .tok-bool { color: #F472B6; }
+
+    /* =========================================================================
+       MODULE 1: STAT CARDS & DEFECT CARDS
+       ========================================================================= */
+    .stat-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .stat-label {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      font-weight: 650;
+    }
+    .stat-value {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+    .stat-note {
+      font-size: 13px;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
+    /* =========================================================================
+       MODULE 2: CHECKLIST
+       ========================================================================= */
+    .progress-wrap {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
+      margin-bottom: 18px;
+    }
+    .progress-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 9px;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+    .progress-track {
+      height: 10px;
+      width: 100%;
+      background: #1C222D;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent-cyan), var(--status-emerald));
+      border-radius: 99px;
+      transition: width 260ms ease;
+    }
+
+    .checklist-item {
+      display: flex;
+      gap: 14px;
+      padding: 16px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      margin-bottom: 10px;
+      transition: border-color var(--transition-fast), background var(--transition-fast);
+    }
+    .checklist-item.done {
+      border-color: var(--status-emerald-border);
+      background: rgba(52, 211, 153, 0.05);
+    }
+
+    .check-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      border: 2px solid var(--border-strong);
+      background: var(--bg-input);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      margin-top: 2px;
+      color: transparent;
+      transition: all var(--transition-fast);
+    }
+    .checklist-item.done .check-btn {
+      background: var(--status-emerald);
+      border-color: var(--status-emerald);
+      color: #081A13;
+    }
+
+    .check-content {
+      flex: 1;
+      min-width: 0;
+    }
+    .check-title {
+      font-weight: 650;
+      font-size: 14.5px;
+      margin-bottom: 4px;
+      cursor: pointer;
+    }
+    .checklist-item.done .check-title {
+      color: var(--status-emerald);
+    }
+    .check-desc {
+      color: var(--text-secondary);
+      font-size: 13px;
+      margin-bottom: 8px;
+    }
+    .check-cmd-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-code);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 7px 10px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: #BAE6FD;
+    }
+    .check-cmd-text {
+      flex: 1;
+      min-width: 180px;
+      word-break: break-all;
+    }
+
+    /* =========================================================================
+       MODULE 3 & 4: FORMS & BUILDERS
+       ========================================================================= */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .field.full {
+      grid-column: 1 / -1;
+    }
+
+    .field label {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .field-hint {
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="search"],
+    select {
+      width: 100%;
+      min-height: 38px;
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+      font-family: var(--font-ui);
+      font-size: 13.5px;
+      outline: none;
+      transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    input.mono-input,
+    select.mono-input {
+      font-family: var(--font-mono);
+      font-size: 12.8px;
+    }
+
+    input:focus,
+    select:focus {
+      border-color: var(--accent-cyan);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.16);
+    }
+
+    input.invalid {
+      border-color: var(--status-red);
+      box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.15);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-row input[type="checkbox"] {
+      width: 17px;
+      height: 17px;
+      accent-color: var(--accent-cyan);
+      cursor: pointer;
+    }
+
+    .mode-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    .mode-card {
+      text-align: left;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: all var(--transition-fast);
+    }
+    .mode-card:hover {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+    .mode-card.active {
+      background: var(--accent-cyan-dim);
+      border-color: var(--accent-cyan-border);
+      color: var(--text-primary);
+    }
+    .mode-card strong {
+      display: block;
+      font-size: 13.5px;
+      margin-bottom: 2px;
+      color: var(--text-primary);
+    }
+    .mode-card span {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* =========================================================================
+       MODULE 5: SEARCHABLE ACCORDION
+       ========================================================================= */
+    .search-bar-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .search-input-wrap {
+      position: relative;
+      flex: 1;
+      min-width: 240px;
+    }
+    .search-input-wrap svg {
+      position: absolute;
+      left: 12px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 16px;
+      height: 16px;
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+    .search-input-wrap input {
+      padding-left: 36px;
+    }
+
+    .accordion-item {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+    .accordion-item.hidden-item {
+      display: none;
+    }
+
+    .accordion-trigger {
+      width: 100%;
+      text-align: left;
+      padding: 15px 18px;
+      background: transparent;
+      border: none;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      cursor: pointer;
+      font-family: var(--font-ui);
+      transition: background var(--transition-fast);
+    }
+    .accordion-trigger:hover {
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .acc-title-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+    .acc-title {
+      font-size: 15px;
+      font-weight: 650;
+    }
+
+    .acc-chevron {
+      width: 18px;
+      height: 18px;
+      color: var(--text-muted);
+      transition: transform 200ms ease;
+      flex-shrink: 0;
+    }
+    .accordion-item.open .acc-chevron {
+      transform: rotate(180deg);
+      color: var(--accent-cyan);
+    }
+
+    .accordion-body {
+      display: none;
+      padding: 0 18px 18px;
+      border-top: 1px solid var(--border-subtle);
+      background: var(--bg-surface);
+      padding-top: 16px;
+      color: var(--text-secondary);
+      font-size: 13.5px;
+    }
+    .accordion-item.open .accordion-body {
+      display: block;
+    }
+
+    .accordion-body ul {
+      margin: 8px 0 12px;
+      padding-left: 20px;
+    }
+    .accordion-body li {
+      margin-bottom: 6px;
+    }
+
+    /* Toast Notification */
+    .toast-container {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+    .toast {
+      background: #1C2330;
+      border: 1px solid var(--accent-cyan-border);
+      color: var(--text-primary);
+      padding: 11px 16px;
+      border-radius: var(--radius-md);
+      box-shadow: var(--shadow-toast);
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      animation: toastIn 180ms ease-out;
+      pointer-events: auto;
+    }
+    .toast.success {
+      border-color: var(--status-emerald-border);
+    }
+    .toast.warn {
+      border-color: var(--status-amber-border);
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* =========================================================================
+       RESPONSIVE BREAKPOINTS
+       ========================================================================= */
+    @media (max-width: 980px) {
+      .menu-toggle {
+        display: inline-flex;
+      }
+      .nav-rail {
+        transform: translateX(-100%);
+        box-shadow: 12px 0 30px rgba(7, 9, 14, 0.6);
+      }
+      .nav-rail.open {
+        transform: translateX(0);
+      }
+      .workspace {
+        margin-left: 0;
+        padding: 20px 18px 60px;
+      }
+      .brand-sub {
+        display: none;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .grid-2, .grid-3, .form-grid, .mode-tabs {
+        grid-template-columns: 1fr;
+      }
+      .status-pill {
+        font-size: 10.5px;
+        padding: 4px 8px;
+      }
+      .page-title {
+        font-size: 20px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- =======================================================================
+         WINDOWS 11 TOP TITLEBAR / STATUS STRIP
+         ======================================================================= -->
+    <header class="titlebar">
+      <div class="titlebar-left">
+        <button id="menuToggle" class="menu-toggle" type="button" aria-label="Åbn navigation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="21" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+        <div class="app-brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="17" height="17">
+              <rect x="3" y="3" width="8" height="8" rx="1.5"></rect>
+              <rect x="13" y="3" width="8" height="8" rx="1.5"></rect>
+              <rect x="3" y="13" width="8" height="8" rx="1.5"></rect>
+              <path d="M13 17h8M17 13v8"></path>
+            </svg>
+          </div>
+          <div class="brand-title">
+            REA Offline Workbench<span class="brand-sub">— Windows 11 Edition</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="titlebar-status">
+        <div class="status-pill" title="100% lokal air-gap HTML5-applikation uden netværkskald">
+          <span class="pulse-dot"></span>
+          <span>OFFLINE MODE · WINDOWS 11 x64 · GHIDRA P0</span>
+        </div>
+      </div>
+    </header>
+
+    <div class="shell-body">
+      <div id="navBackdrop" class="nav-backdrop"></div>
+
+      <!-- =====================================================================
+           LEFT NAVIGATION RAIL
+           ===================================================================== -->
+      <aside id="navRail" class="nav-rail" aria-label="Hovednavigation">
+        <div>
+          <div class="nav-section-label">Arbejdsmoduler</div>
+          <nav class="nav-list" role="tablist">
+            <button class="nav-item active" type="button" data-view="overview" role="tab" aria-selected="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <rect x="3" y="3" width="7" height="9" rx="1.5"></rect>
+                <rect x="14" y="3" width="7" height="5" rx="1.5"></rect>
+                <rect x="14" y="12" width="7" height="9" rx="1.5"></rect>
+                <rect x="3" y="16" width="7" height="5" rx="1.5"></rect>
+              </svg>
+              <span>Oversigt &amp; Win11 Grænser</span>
+            </button>
+
+            <button class="nav-item" type="button" data-view="checklist" role="tab" aria-selected="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M9 11l3 3L22 4"></path>
+                <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path>
+              </svg>
+              <span>Offline &amp; Air-Gap Pakkeliste</span>
+              <span id="navCheckBadge" class="nav-badge">0/7</span>
+            </button>
+
+            <button class="nav-item" type="button" data-view="powershell" role="tab" aria-selected="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <polyline points="4 17 10 11 4 5"></polyline>
+                <line x1="12" y1="19" x2="20" y2="19"></line>
+              </svg>
+              <span>PowerShell &amp; Env Generator</span>
+            </button>
+
+            <button class="nav-item" type="button" data-view="mcp" role="tab" aria-selected="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M8 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3"></path>
+                <path d="M16 3h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-3"></path>
+                <path d="M10 9l-2 3 2 3"></path>
+                <path d="M14 9l2 3-2 3"></path>
+              </svg>
+              <span>MCP JSON &amp; Klient-bygger</span>
+            </button>
+
+            <button class="nav-item" type="button" data-view="diagnostics" role="tab" aria-selected="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+              </svg>
+              <span>Diagnostik &amp; Fejlfinding</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="nav-footer">
+          <div class="rail-info-box">
+            <div class="rail-info-row">
+              <span>Netværkskrav</span>
+              <strong style="color: var(--status-emerald);">0 (Air-Gap)</strong>
+            </div>
+            <div class="rail-info-row">
+              <span>Ghidra Win11</span>
+              <strong style="color: var(--status-amber);">P0 Read-Only</strong>
+            </div>
+            <div class="rail-info-row">
+              <span>Standard Heap</span>
+              <strong>2G (-Xmx)</strong>
+            </div>
+            <div class="rail-info-row">
+              <span>Startup Timeout</span>
+              <strong>330.000 ms</strong>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- =====================================================================
+           MAIN WORKSPACE
+           ===================================================================== -->
+      <main class="workspace">
+        <div class="workspace-inner">
+
+          <!-- =================================================================
+               VIEW 1: OVERSIGT & WINDOWS 11 GRÆNSER
+               ================================================================= -->
+          <section id="view-overview" class="view-panel active">
+            <div class="page-header">
+              <div>
+                <h1 class="page-title">Oversigt &amp; Windows 11 Grænser</h1>
+                <p class="page-subtitle">
+                  Arkitektur, platformskrav og verificerede begrænsninger for <strong>REA (<code class="inline">rea-agents</code>)</strong> i et offline Windows 11 x64-miljø.
+                </p>
+              </div>
+              <div class="btn-row">
+                <button class="btn btn-primary" type="button" data-jump="powershell">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="4 17 10 11 4 5"></polyline>
+                    <line x1="12" y1="19" x2="20" y2="19"></line>
+                  </svg>
+                  Åbn PowerShell-bygger
+                </button>
+                <button class="btn" type="button" data-jump="mcp">
+                  MCP JSON-bygger
+                </button>
+              </div>
+            </div>
+
+            <!-- Hvad REA faktisk er på Windows 11 -->
+            <div class="callout callout-cyan">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+              </svg>
+              <div class="callout-body">
+                <strong>Vigtigt om arkitekturen: REA er ikke en selvstændig GUI <code class="inline">.exe</code></strong>
+                <p>
+                  På Windows 11 kører REA (<code class="inline">rea-agents</code>) som en lokal <strong>Node.js- eller Bun-baseret CLI og stdio MCP-server</strong> (<code class="inline">scripts\rea.mjs</code>). Denne HTML5 Workbench fungerer som dit lokale, 100 % offline kontrolpanel til klargøring, PowerShell-generering, direkte MCP-konfiguration og fejlfinding på Windows 11 — uden at kalde eksterne servere eller <code class="inline">npx</code> under drift.
+                </p>
+              </div>
+            </div>
+
+            <!-- 3 Hurtige statuskort -->
+            <div class="grid-3" style="margin-bottom: 18px;">
+              <div class="stat-card">
+                <span class="stat-label">Kørselsmiljø (Runtime)</span>
+                <div class="stat-value">Node.js / Bun CLI</div>
+                <p class="stat-note">
+                  Direkte opstart via absolut sti til <code class="inline">node.exe</code> + <code class="inline">scripts\rea.mjs mcp</code>. Bundled Windows native sikkerhedsmodul (Job Objects + DACLs).
+                </p>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Native Analyse-motor</span>
+                <div class="stat-value" style="color: var(--status-amber);">Ghidra 12.2+ P0</div>
+                <p class="stat-note">
+                  Eksperimentel Windows x64 P0-grænse: <strong>27 read-only operationer</strong> over autentificeret IPv4 loopback. Kræver 64-bit full JDK 25+ og lokal NTFS/ReFS.
+                </p>
+              </div>
+              <div class="stat-card">
+                <span class="stat-label">Motorfri Analyse</span>
+                <div class="stat-value" style="color: var(--status-emerald);">Statisk JS / Electron</div>
+                <p class="stat-note">
+                  <code class="inline">rea analyze-javascript-application PATH --json</code> leverer komplet Evidence direkte uden Ghidra, JDK eller native motorer.
+                </p>
+              </div>
+            </div>
+
+            <!-- Kompatibilitetsmatrix -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Kompatibilitetsmatrix for Windows 11 x64</h2>
+                <div class="btn-row">
+                  <span class="badge badge-emerald">Understøttet</span>
+                  <span class="badge badge-amber">Eksperimentel P0</span>
+                  <span class="badge badge-red">Ikke på Windows</span>
+                </div>
+              </div>
+
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="width: 24%;">Komponent / Funktion</th>
+                      <th style="width: 18%;">Status på Win 11</th>
+                      <th>Tekniske krav, omfang &amp; begrænsninger</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><strong>Node.js Runtime</strong></td>
+                      <td><span class="badge badge-emerald">Understøttet</span></td>
+                      <td>
+                        Kræver <code class="inline">22.x (&gt;=22.23.4)</code>, <code class="inline">24.x (&gt;=24.22.1)</code> eller <code class="inline">26.12.1+</code>. Bruger den tilknyttede npm og opgraderer aldrig Node.js eller npm automatisk.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Bun Runtime</strong></td>
+                      <td><span class="badge badge-emerald">Understøttet</span></td>
+                      <td>
+                        Kræver <code class="inline">Bun &gt;=1.2.17</code> til globale opdateringer (<code class="inline">bun info</code>). På Windows begrænser Job Object hver JS-helper til dens heap-budget + 512 MiB reserve (kræver det bundtede Windows native artefakt). CI tester kun Node.js.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Ghidra 12.x (&gt;=12.2) + JDK 25+</strong></td>
+                      <td><span class="badge badge-amber">Eksperimentel P0</span></td>
+                      <td>
+                        Kræver Ghidra <code class="inline">12.2+</code> (12.1 afvises pga. 4-arg <code class="inline">PrototypeModel.getStorageLocations</code>), 64-bit full JDK (matcher <code class="inline">application.java.min/max</code> + <code class="inline">javac.exe</code>), og <code class="inline">os\win_x86_64</code> decompiler. Eksponerer <strong>27 read-only operationer</strong> (15 inventory/search + 12 funktionsanalyse).
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Understøttede Binære Formater (Win P0)</strong></td>
+                      <td><span class="badge badge-emerald">Understøttet</span></td>
+                      <td>
+                        Native <code class="inline">x86</code>, <code class="inline">x86-64</code>, <code class="inline">ARMNT (Thumb-2)</code> og <code class="inline">ARM64</code> PE-applikationer/DLL'er, <strong>DOS MZ</strong>-eksekverbare samt eksplicit valgte <strong>raw NMOS 6502</strong>-images (entry ved filoffset 0) på <strong>faste lokale NTFS/ReFS-drev</strong>.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Statisk JS / Electron-analyse</strong></td>
+                      <td><span class="badge badge-emerald">Understøttet</span></td>
+                      <td>
+                        Fuld statisk analyse via CLI (<code class="inline">rea analyze-javascript-application</code>) eller MCP. Kræver ingen native reverse engineering-motor.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Windows Sikkerhed &amp; Isolation</strong></td>
+                      <td><span class="badge badge-emerald">Indbygget (npm)</span></td>
+                      <td>
+                        npm-pakken medleverer native <strong>Windows Job Object</strong>-procesejerskab, beskyttede private runtime-<strong>DACLs</strong>, handle-baseret stivalidering og autentificeret <strong>IPv4 loopback</strong>-transport med privat bearer-descriptor. Ingen separat addon-installation ved npm-release.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Hopper Disassembler</strong></td>
+                      <td><span class="badge badge-red">Ikke tilgængelig</span></td>
+                      <td>
+                        Kun tilgængelig på macOS 12+ og understøttede Linux x86_64-distributioner. <code class="inline">rea setup</code> tilbyder aldrig Hopper-installation på Windows.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Ghidra Redigering / Annotering</strong></td>
+                      <td><span class="badge badge-red">Ikke på Win P0</span></td>
+                      <td>
+                        <code class="inline">annotate_native_function</code>, <code class="inline">set_address_name</code> og <code class="inline">set_addresses_names</code> er kun tilgængelige på Linux/macOS. Windows P0 er strengt <strong>read-only</strong>; GUI-kontroller kræver Hopper.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Auto-Checkpoints (<code class="inline">REA_GHIDRA_CHECKPOINT_DIR</code>)</strong></td>
+                      <td><span class="badge badge-red">Kun POSIX</span></td>
+                      <td>
+                        Automatisk <code class="inline">.gzf</code> Program-checkpointing understøttes ikke på Windows (kun Linux/macOS). Må ikke sættes i Windows-miljøet.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Genbrug af <code class="inline">.gpr</code>-projekter (<code class="inline">REA_GHIDRA_PROJECT_PATH</code>)</strong></td>
+                      <td><span class="badge badge-red">Kun POSIX</span></td>
+                      <td>
+                        Åbning af eksisterende <code class="inline">.gpr</code>/<code class="inline">.rep</code>-projekter understøttes kun på POSIX. Windows kræver altid fresh import.
+                      </td>
+                    </tr>
+                    <tr>
+                      <td><strong>Øvrige raw CPU-familier &amp; Node 23/25</strong></td>
+                      <td><span class="badge badge-red">Blokeret</span></td>
+                      <td>
+                        Andre raw CPU-familier end NMOS 6502 afvises på Windows P0. Node.js <code class="inline">23.x</code>, <code class="inline">25.x</code>, tidligere <code class="inline">26.x</code>-udgivelser og prereleases er ikke understøttet.
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Kendte Ghidra-defekter -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="var(--status-amber)" stroke-width="2" width="19" height="19">
+                    <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                    <line x1="12" y1="9" x2="12" y2="13"></line>
+                    <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                  </svg>
+                  Kendte Ghidra Provider-defekter (spores automatisk i sessionen)
+                </h2>
+                <span class="badge badge-amber">Metadata i Evidence</span>
+              </div>
+
+              <div class="grid-2">
+                <div class="callout callout-amber" style="margin-bottom: 0;">
+                  <div class="callout-body">
+                    <strong><code class="inline">ghidra-9996</code> — Clang <code class="inline">-O0</code> x86-64 switch-tabeller (&gt; 0)</strong>
+                    <p>
+                      Gælder når Ghidra <code class="inline">application.version</code> er <code class="inline">12.2</code> / <code class="inline">12.2.0</code> (inkl. suffix). Clang <code class="inline">-O0</code> x86-64 switch-udsagn med case-labels der starter over 0 kan miste jump-table flow-referencer og give fejlagtig dekompilering.
+                    </p>
+                    <p>
+                      <strong>Status:</strong> Rettet i commit <code class="inline">c93917a622211349998f641de54cfdbe0e0e5bee</code> — ryddes automatisk på parsed <code class="inline">12.2.1+</code> og senere. Vedhæftes kun x86-64-mål (eller ukendt arkitektur).
+                    </p>
+                  </div>
+                </div>
+
+                <div class="callout callout-red" style="margin-bottom: 0;">
+                  <div class="callout-body">
+                    <strong><code class="inline">ghidra-10154</code> — AArch64 byte-offset switch (<code class="inline">and #0xff</code>)</strong>
+                    <p>
+                      Gælder <strong>alle godkendte Ghidra-builds</strong> (også <code class="inline">12.2.1</code>). En AArch64 byte-offset switch kun begrænset af <code class="inline">and #0xff</code> (fx optimerede Swift enum-switches) mister sin jump-tabel, og funktionskroppen stopper ved den indirekte branch.
+                    </p>
+                    <p>
+                      <strong>Status:</strong> Åben uden fix-commit/milestone. Compare-bounded byte-switches gendannes fortsat. Vedhæftes <code class="inline">arm64</code> / <code class="inline">arm64_32</code> (eller ukendt arkitektur).
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <p class="card-desc" style="margin-top: 14px; margin-bottom: 0;">
+                <strong>Omfangsregel:</strong> Ingen af de to defekter vedhæftes operationer, der ikke afhænger af jump-table eller function-body recovery (<code class="inline">read_bytes</code>, <code class="inline">search_strings</code>, <code class="inline">list_strings</code>, <code class="inline">list_names</code>, <code class="inline">list_segments</code>, <code class="inline">inspect_native_load_image</code>, <code class="inline">inspect_native_data_type</code>, adresseopslag, omdøbninger og <code class="inline">health</code>). I MCP-sessioner registreres delte begrænsninger én gang som session-context Evidence og linkes via <code class="inline">evidence_links</code>.
+              </p>
+            </div>
+          </section>
+
+          <!-- =================================================================
+               VIEW 2: OFFLINE & AIR-GAP PAKKELISTE
+               ================================================================= -->
+          <section id="view-checklist" class="view-panel">
+            <div class="page-header">
+              <div>
+                <h1 class="page-title">Offline &amp; Air-Gap Pakkeliste</h1>
+                <p class="page-subtitle">
+                  Trin-for-trin tjekliste til klargøring af en Windows 11-maskine til stabil offline drift uden afhængighed af pakke-runnere. Din fremgang gemmes automatisk lokalt i <code class="inline">localStorage</code>.
+                </p>
+              </div>
+              <div class="btn-row">
+                <button id="exportChecklistMd" class="btn" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                  </svg>
+                  Download .md tjekliste
+                </button>
+                <button id="resetChecklistBtn" class="btn btn-danger-ghost" type="button">
+                  Nulstil tjekliste
+                </button>
+              </div>
+            </div>
+
+            <!-- Fremgangsmåler -->
+            <div class="progress-wrap">
+              <div class="progress-meta">
+                <span id="checklistProgressText">0 af 7 trin fuldført</span>
+                <span id="checklistProgressPct" class="mono" style="color: var(--accent-cyan);">0%</span>
+              </div>
+              <div class="progress-track">
+                <div id="checklistProgressFill" class="progress-fill"></div>
+              </div>
+            </div>
+
+            <!-- Tjekliste-elementer renderes dynamisk af JS -->
+            <div id="checklistContainer"></div>
+
+            <!-- Sådan kører du denne app som en rigtig Windows 11-app -->
+            <div class="card card-surface" style="margin-top: 22px;">
+              <div class="card-header">
+                <h2 class="card-title">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent-cyan)" stroke-width="2" width="19" height="19">
+                    <rect x="2" y="3" width="20" height="14" rx="2"></rect>
+                    <line x1="8" y1="21" x2="16" y2="21"></line>
+                    <line x1="12" y1="17" x2="12" y2="21"></line>
+                  </svg>
+                  Sådan kører du denne app som en rigtig Windows 11-app
+                </h2>
+                <span class="badge badge-cyan">100% Lokal · Ingen server krævet</span>
+              </div>
+
+              <div class="grid-2">
+                <div>
+                  <h3 style="font-size: 14px; margin-bottom: 6px; color: var(--text-primary);">Metode A — Direkte desktop-genvej (App-vindue via Edge)</h3>
+                  <p class="card-desc">
+                    Gem denne HTML-fil lokalt på din NTFS-disk (fx <code class="inline">C:\tools\rea\rea-offline-workbench.html</code>). Opret en ny genvej på skrivebordet eller i Start-menuen med målet nedenfor for at åbne den som et rent, rammeløst Windows 11-vindue uden adresselinje:
+                  </p>
+                  <div class="check-cmd-row">
+                    <span class="check-cmd-text">"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --app="file:///C:/tools/rea/rea-offline-workbench.html"</span>
+                    <button class="btn btn-sm copy-inline-btn" type="button" data-copy='"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --app="file:///C:/tools/rea/rea-offline-workbench.html"'>Kopiér</button>
+                  </div>
+                </div>
+
+                <div>
+                  <h3 style="font-size: 14px; margin-bottom: 6px; color: var(--text-primary);">Metode B — Edge/Chrome PWA-installation eller direkte <code class="inline">file://</code></h3>
+                  <p class="card-desc">
+                    Du kan altid dobbeltklikke på HTML-filen direkte i Stifinder for at åbne den via <code class="inline">file://</code> uden internetforbindelse. Hvis du åbner den via en lokal loopback-server (fx <code class="inline">http://127.0.0.1</code>), kan du også vælge <strong>Menu (⋯) → Apps → Installer dette websted som en app</strong> i Microsoft Edge eller Google Chrome og fastgøre den direkte på proceslinjen.
+                  </p>
+                  <p class="card-desc" style="margin-bottom: 0;">
+                    Alle dine stier, tjekliste-afkrydsninger og miljøindstillinger gemmes automatisk i browserens lokale lager (<code class="inline">localStorage</code>).
+                  </p>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- =================================================================
+               VIEW 3: POWERSHELL & ENV GENERATOR
+               ================================================================= -->
+          <section id="view-powershell" class="view-panel">
+            <div class="page-header">
+              <div>
+                <h1 class="page-title">PowerShell &amp; Env Generator</h1>
+                <p class="page-subtitle">
+                  Konfigurer dine lokale Windows 11-stier og grænseværdier. Applikationen validerer input i realtid og genererer et køreklar PowerShell-script uden POSIX-syntaksfejl.
+                </p>
+              </div>
+              <div class="btn-row">
+                <button id="copyPsBtn" class="btn btn-primary" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                  Kopiér PowerShell
+                </button>
+                <button id="downloadPsBtn" class="btn" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                  </svg>
+                  Download .ps1 fil
+                </button>
+                <button id="resetBuilderBtn" class="btn btn-danger-ghost" type="button">Nulstil felter</button>
+              </div>
+            </div>
+
+            <!-- Scope Mode Selector -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">1. Vælg PowerShell-arbejdsgang (Scope Mode)</h2>
+                <span class="badge badge-cyan">Native Windows PowerShell</span>
+              </div>
+              <div class="mode-tabs" id="scopeModeTabs">
+                <button type="button" class="mode-card active" data-mode="standard">
+                  <strong>Standard Windows 11 Session + Doctor</strong>
+                  <span>Sætter Ghidra/JDK-miljøet, kører read-only <code class="inline">rea doctor --json</code>, <code class="inline">rea providers --json</code> og <code class="inline">setup --dry-run</code>.</span>
+                </button>
+                <button type="button" class="mode-card" data-mode="claude_profile">
+                  <strong>Isoleret Claude Code Profil (<code class="inline">CLAUDE_CONFIG_DIR</code>)</strong>
+                  <span>Sikker <code class="inline">try / finally</code>-blok der afgrænser profil, setup, <code class="inline">claude mcp list</code> og gendanner miljøvariablen bagefter.</span>
+                </button>
+                <button type="button" class="mode-card" data-mode="project_local">
+                  <strong>Enkelt Projekt Local Scope (<code class="inline">--scope local</code>)</strong>
+                  <span>Fjerner <code class="inline">CLAUDE_CONFIG_DIR</code> og registrerer REA lokalt via absolut <code class="inline">node.exe</code> + <code class="inline">rea.mjs</code> uden <code class="inline">.mcp.json</code>.</span>
+                </button>
+                <button type="button" class="mode-card" data-mode="source_checkout">
+                  <strong>Offline Source Checkout Build &amp; Skill Refresh</strong>
+                  <span>Bygger lokal checkout (<code class="inline">npm ci</code>, <code class="inline">build:cached</code>), minder om Win x64 native addon og opdaterer valgt skill-klient.</span>
+                </button>
+              </div>
+
+              <!-- Formularfelter -->
+              <h2 class="card-title" style="margin-bottom: 14px; margin-top: 8px;">2. Stier, Ghidra-ressourcer &amp; Klientmål</h2>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="inNodePath">Node.exe sti <span class="field-hint">Absolut Windows-sti</span></label>
+                  <input id="inNodePath" class="mono-input" type="text" placeholder="C:\Program Files\nodejs\node.exe">
+                </div>
+
+                <div class="field">
+                  <label for="inReaScript">REA entry script sti <span class="field-hint">scripts\rea.mjs</span></label>
+                  <input id="inReaScript" class="mono-input" type="text" placeholder="C:\tools\rea\scripts\rea.mjs">
+                </div>
+
+                <div class="field">
+                  <label for="inGhidraDir">GHIDRA_INSTALL_DIR <span class="field-hint">Lokal NTFS/ReFS</span></label>
+                  <input id="inGhidraDir" class="mono-input" type="text" placeholder="C:\tools\ghidra_12.2_PUBLIC">
+                </div>
+
+                <div class="field">
+                  <label for="inJavaHome">JAVA_HOME <span class="field-hint">64-bit full JDK 25+</span></label>
+                  <input id="inJavaHome" class="mono-input" type="text" placeholder="C:\Program Files\Java\jdk-25">
+                </div>
+
+                <div class="field">
+                  <label for="inMaxMem">GHIDRA_HEADLESS_MAXMEM <span class="field-hint">JVM -Xmx</span></label>
+                  <select id="inMaxMem" class="mono-input">
+                    <option value="512M">512M (Små mål / begrænset RAM)</option>
+                    <option value="1G">1G</option>
+                    <option value="2G">2G (Standard)</option>
+                    <option value="4G">4G (Større binære filer)</option>
+                    <option value="8G">8G (Meget store PE/DLL-mål)</option>
+                    <option value="CUSTOM">Custom (angiv selv)...</option>
+                  </select>
+                </div>
+
+                <div class="field" id="customMemWrap" style="display: none;">
+                  <label for="inCustomMem">Custom GHIDRA_HEADLESS_MAXMEM <span class="field-hint">Fx 6G eller 1536M</span></label>
+                  <input id="inCustomMem" class="mono-input" type="text" placeholder="6G">
+                </div>
+
+                <div class="field">
+                  <label for="inStartupTimeout">REA_GHIDRA_STARTUP_TIMEOUT_MS <span class="field-hint">1 – 2147483647 (std. 330000)</span></label>
+                  <input id="inStartupTimeout" class="mono-input" type="number" min="1" max="2147483647" step="1000" placeholder="330000">
+                </div>
+
+                <div class="field">
+                  <label for="inDecompileTimeout">REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS <span class="field-hint">Valgfri, 1 – 2147483 (tom = ubegrænset)</span></label>
+                  <input id="inDecompileTimeout" class="mono-input" type="number" min="1" max="2147483" step="1" placeholder="Tom = ubegrænset (Ghidra GUI std. 30)">
+                </div>
+
+                <div class="field">
+                  <label for="inDisabledAnalyzers">REA_GHIDRA_DISABLED_ANALYZERS <span class="field-hint">Kommasepareret (fx WindowsResourceReference)</span></label>
+                  <input id="inDisabledAnalyzers" class="mono-input" type="text" placeholder="WindowsResourceReference">
+                </div>
+
+                <div class="field">
+                  <label for="inClientTarget">Klientmål (<code class="inline">--client</code>) <span class="field-hint">Til setup / doctor / skill</span></label>
+                  <select id="inClientTarget" class="mono-input">
+                    <option value="claude_code">claude_code (Claude Code)</option>
+                    <option value="claude_desktop">claude_desktop (Claude Desktop)</option>
+                    <option value="codex">codex (Codex)</option>
+                    <option value="cursor">cursor (Cursor)</option>
+                    <option value="lm_studio">lm_studio (LM Studio, &gt;6.8.0)</option>
+                    <option value="vscode">vscode (VS Code)</option>
+                    <option value="windsurf">windsurf (Windsurf)</option>
+                    <option value="gemini_cli">gemini_cli (Gemini CLI)</option>
+                    <option value="opencode">opencode (OpenCode)</option>
+                    <option value="cline_vscode">cline_vscode (Cline VS Code, &gt;6.9.0)</option>
+                    <option value="cline_cursor">cline_cursor (Cline i Cursor, &gt;6.9.0)</option>
+                    <option value="kilo">kilo (Kilo Code, &gt;6.9.0)</option>
+                    <option value="goose">goose (Goose, &gt;6.9.0)</option>
+                    <option value="kiro">kiro (Kiro, &gt;6.9.0)</option>
+                    <option value="zed">zed (Zed, &gt;6.9.0)</option>
+                    <option value="amp">amp (Amp, &gt;6.9.0)</option>
+                    <option value="mcporter">mcporter (MCPorter, kun manuel --client)</option>
+                    <option value="copilot_cli">copilot_cli (GitHub Copilot CLI)</option>
+                    <option value="droid">droid (Factory Droid, &gt;=6.5.0)</option>
+                    <option value="dsh">dsh (DeepSeek Harness, &gt;=6.5.0)</option>
+                    <option value="freebuff">freebuff (FreeBuff, &gt;=6.8.0)</option>
+                    <option value="trae">trae (Trae, &gt;=6.5.0)</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="inLangId">REA_GHIDRA_LANGUAGE_ID <span class="field-hint">Valgfri (fx x86:LE:32:default)</span></label>
+                  <input id="inLangId" class="mono-input" type="text" placeholder="Tom = auto-detektion fra header">
+                </div>
+
+                <div class="field">
+                  <label for="inCspecId">REA_GHIDRA_COMPILER_SPEC_ID <span class="field-hint">Valgfri — kræver LANGUAGE_ID</span></label>
+                  <input id="inCspecId" class="mono-input" type="text" placeholder="Fx borlandcpp">
+                </div>
+
+                <div class="field" id="claudeProfileFieldWrap" style="display: none;">
+                  <label for="inClaudeProfileDir">Isoleret profilmappe (<code class="inline">CLAUDE_CONFIG_DIR</code>) <span class="field-hint">Relativ til $HOME eller absolut</span></label>
+                  <input id="inClaudeProfileDir" class="mono-input" type="text" placeholder=".claude-rea">
+                </div>
+
+                <div class="field" id="projectDirFieldWrap" style="display: none;">
+                  <label for="inProjectDir">Projektmappe til <code class="inline">--scope local</code> <span class="field-hint">Køres fra denne mappe</span></label>
+                  <input id="inProjectDir" class="mono-input" type="text" placeholder="C:\projects\mit-analyse-projekt">
+                </div>
+
+                <div class="field" id="checkoutDirFieldWrap" style="display: none;">
+                  <label for="inCheckoutDir">Lokal REA source checkout-mappe <span class="field-hint">git clone rodmappe</span></label>
+                  <input id="inCheckoutDir" class="mono-input" type="text" placeholder="C:\tools\rea">
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Valideringsadvarsler -->
+            <div id="psValidationBox"></div>
+
+            <!-- Fast teknisk påmindelse om JVM-variabler -->
+            <div class="callout callout-cyan">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+              </svg>
+              <div class="callout-body">
+                <strong>JVM-isolation på Windows 11</strong>
+                <p>
+                  REA rydder automatisk nedarvede <code class="inline">_JAVA_OPTIONS</code>, <code class="inline">JAVA_TOOL_OPTIONS</code>, <code class="inline">JDK_JAVA_OPTIONS</code> og <code class="inline">GHIDRA_JAVA_OPTIONS</code> og erstatter på Windows <code class="inline">JDK_JAVA_OPTIONS</code> med isolerede home/temp-stier samt <code class="inline">-XX:-UsePerfData</code>. Brug derfor altid <code class="inline">GHIDRA_HEADLESS_MAXMEM</code> (eller <code class="inline">GHIDRA_MAXMEM</code>) til heap — aldrig et ekstra <code class="inline">-Xmx</code> via JVM-injektionsvariabler. Headless-scriptet begrænser desuden <code class="inline">-XX:ParallelGCThreads=2</code> og <code class="inline">-XX:CICompilerCount=2</code>.
+                </p>
+              </div>
+            </div>
+
+            <!-- Live PowerShell Preview -->
+            <div class="code-box">
+              <div class="code-toolbar">
+                <span class="code-lang" id="psFilenameLabel">POWER_SHELL · rea-win11-session.ps1</span>
+                <div class="btn-row">
+                  <button id="copyPsBtnInline" class="btn btn-sm btn-primary" type="button">Kopiér PowerShell</button>
+                  <button id="downloadPsBtnInline" class="btn btn-sm" type="button">Download .ps1</button>
+                </div>
+              </div>
+              <pre id="psPreview" class="code-pre"></pre>
+            </div>
+          </section>
+
+          <!-- =================================================================
+               VIEW 4: MCP JSON & KLIENT-BYGGER
+               ================================================================= -->
+          <section id="view-mcp" class="view-panel">
+            <div class="page-header">
+              <div>
+                <h1 class="page-title">MCP JSON &amp; Klient-bygger</h1>
+                <p class="page-subtitle">
+                  Generér en 100 % offline direkte stdio MCP-konfiguration med absolutte stier. Undgår <code class="inline">npx</code>-pakkeopslag og <code class="inline">EOVERRIDE</code>-workspace-fejl i dit projekt.
+                </p>
+              </div>
+              <div class="btn-row">
+                <button id="copyJsonBtn" class="btn btn-primary" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="9" y="9" width="13" height="13" rx="2"></rect>
+                    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                  </svg>
+                  Kopiér JSON
+                </button>
+                <button id="downloadJsonBtn" class="btn" type="button">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="7 10 12 15 17 10"></polyline>
+                    <line x1="12" y1="15" x2="12" y2="3"></line>
+                  </svg>
+                  Download rea-mcp-config.json
+                </button>
+              </div>
+            </div>
+
+            <!-- Valgmuligheder for MCP JSON -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">MCP Server-indstillinger (synkroniseret med PowerShell-byggeren)</h2>
+                <span class="badge badge-emerald">Direct Stdio · Ingen npx</span>
+              </div>
+
+              <div class="form-grid" style="margin-bottom: 14px;">
+                <div class="field full">
+                  <label class="toggle-row" for="chkIncludeGhidraEnv">
+                    <input id="chkIncludeGhidraEnv" type="checkbox" checked>
+                    <span><strong>Inkludér Ghidra/JDK miljøvariabler i <code class="inline">env</code>-blokken</strong> (sikrer at GUI-klienter som Claude Desktop, Cursor og LM Studio finder Ghidra/JDK uden afhængighed af shell <code class="inline">PATH</code>)</span>
+                  </label>
+                </div>
+
+                <div class="field">
+                  <label for="inMcpProvider">REA_ANALYSIS_PROVIDER <span class="field-hint">Valgfri tvungen provider</span></label>
+                  <select id="inMcpProvider" class="mono-input">
+                    <option value="">(Automatisk valg)</option>
+                    <option value="ghidra">ghidra</option>
+                  </select>
+                </div>
+
+                <div class="field">
+                  <label for="inMcpSchemaProfile">REA_MCP_OUTPUT_SCHEMA_PROFILE <span class="field-hint">Valgfri klient-override</span></label>
+                  <input id="inMcpSchemaProfile" class="mono-input" type="text" placeholder="Tom = standard">
+                </div>
+
+                <div class="field">
+                  <label for="inMcpMaxBytes">REA_MCP_MAX_RESPONSE_BYTES <span class="field-hint">Valgfri max responsstørrelse (bytes)</span></label>
+                  <input id="inMcpMaxBytes" class="mono-input" type="number" min="1024" step="1024" placeholder="Tom = standard">
+                </div>
+
+                <div class="field">
+                  <label for="inMcpToolFamilies">REA_MCP_TOOL_FAMILIES <span class="field-hint">Valgfri filtrering af værktøjsfamilier</span></label>
+                  <input id="inMcpToolFamilies" class="mono-input" type="text" placeholder="Tom = alle tilgængelige familier">
+                </div>
+              </div>
+
+              <div class="code-box">
+                <div class="code-toolbar">
+                  <span class="code-lang">JSON · rea-mcp-config.json (Claude Desktop / Cursor / Windsurf / LM Studio / generisk MCP)</span>
+                  <div class="btn-row">
+                    <button id="copyJsonBtnInline" class="btn btn-sm btn-primary" type="button">Kopiér JSON</button>
+                    <button id="downloadJsonBtnInline" class="btn btn-sm" type="button">Download .json</button>
+                  </div>
+                </div>
+                <pre id="jsonPreview" class="code-pre"></pre>
+              </div>
+            </div>
+
+            <!-- llama.cpp / llama-server manual stdio note -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Lokal model-kørsel med <code class="inline">llama.cpp</code> (<code class="inline">llama-server</code>)</h2>
+                <span class="badge badge-amber">Manuel forbindelse</span>
+              </div>
+              <p class="card-desc">
+                <code class="inline">llama-server</code> kan starte REA direkte via sin indbyggede stdio MCP-konfiguration — perfekt til 100 % air-gapped lokale LLM-workflows på Windows 11. Det er en <strong>manuel forbindelse</strong> (ikke et automatisk <code class="inline">--client</code> ID i <code class="inline">rea setup</code>). Brug den samme absolutte kommando og de samme argumenter fra JSON-blokken ovenfor:
+              </p>
+              <div class="code-box">
+                <div class="code-toolbar">
+                  <span class="code-lang">LLAMA.CPP · Direkte stdio-startparametre</span>
+                  <button id="copyLlamaBtn" class="btn btn-sm" type="button">Kopiér snippet</button>
+                </div>
+                <pre id="llamaPreview" class="code-pre"></pre>
+              </div>
+            </div>
+
+            <!-- Minimums-release tabel for klienter -->
+            <div class="card">
+              <div class="card-header">
+                <h2 class="card-title">Understøttede MCP-klienter &amp; Minimums-release krav</h2>
+                <span class="badge badge-muted">42 klient-ID'er i rea setup</span>
+              </div>
+              <p class="card-desc">
+                Brug <code class="inline">rea setup --client &lt;id&gt; --dry-run</code> for at gennemse præcise filstier før skrivning. Bemærk at <code class="inline">mcporter</code> aldrig vælges automatisk ved detektion (det importerer allerede andre klienters konfigurationer), men kan vælges eksplicit med <code class="inline">--client mcporter</code>.
+              </p>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th style="width: 24%;">Minimums-version</th>
+                      <th style="width: 50%;">Klient-ID'er (<code class="inline">--client</code>)</th>
+                      <th>Særlige bemærkninger</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td><span class="badge badge-emerald">Standard / Alle</span></td>
+                      <td>
+                        <code class="inline">claude_code</code>, <code class="inline">claude_desktop</code>, <code class="inline">codex</code>, <code class="inline">cursor</code>, <code class="inline">codebuddy</code>, <code class="inline">cline</code>, <code class="inline">gemini_cli</code>, <code class="inline">windsurf</code>, <code class="inline">devin</code>, <code class="inline">opencode</code>, <code class="inline">antigravity</code>, <code class="inline">copilot_cli</code>, <code class="inline">commandcode</code>, <code class="inline">qwen_code</code>, <code class="inline">vscode</code>, <code class="inline">grok_build</code>, <code class="inline">omp</code>, <code class="inline">pi</code>, <code class="inline">hermes</code>
+                      </td>
+                      <td>Afslut Claude Desktop helt før setup. Codex &amp; Grok Build får <code class="inline">startup_timeout_sec = 30</code> hvis intet positivt timeout findes.</td>
+                    </tr>
+                    <tr>
+                      <td><span class="badge badge-cyan">&gt;= 6.5.0</span></td>
+                      <td>
+                        <code class="inline">droid</code>, <code class="inline">dsh</code>, <code class="inline">kimi</code>, <code class="inline">qoder</code>, <code class="inline">trae</code>, <code class="inline">workbuddy</code>, <code class="inline">zcode</code>
+                      </td>
+                      <td>Kræver <code class="inline">rea-agents@6.5.0</code> eller nyere. DeepSeek Harness (<code class="inline">dsh</code>) bevarer <code class="inline">!!js</code>-udtryk uevalueret.</td>
+                    </tr>
+                    <tr>
+                      <td><span class="badge badge-cyan">&gt;= 6.8.0</span></td>
+                      <td><code class="inline">freebuff</code></td>
+                      <td>Ældre udgivelser afviser <code class="inline">--client freebuff</code> som ikke-understøttet.</td>
+                    </tr>
+                    <tr>
+                      <td><span class="badge badge-amber">&gt; 6.8.0</span></td>
+                      <td><code class="inline">lm_studio</code></td>
+                      <td>Kræver release nyere end <code class="inline">6.8.0</code> (fx <code class="inline">6.9.0+</code> / <code class="inline">6.10.1</code>).</td>
+                    </tr>
+                    <tr>
+                      <td><span class="badge badge-amber">&gt; 6.9.0</span></td>
+                      <td>
+                        <code class="inline">cline_vscode</code>, <code class="inline">cline_vscode_insiders</code>, <code class="inline">cline_vscodium</code>, <code class="inline">cline_cursor</code>, <code class="inline">cline_windsurf</code>, <code class="inline">kiro</code>, <code class="inline">mastracode</code>, <code class="inline">zed</code>, <code class="inline">amp</code>, <code class="inline">mcporter</code>, <code class="inline">fx</code>, <code class="inline">junie</code>, <code class="inline">goose</code>, <code class="inline">kilo</code>
+                      </td>
+                      <td>Kræver release nyere end <code class="inline">6.9.0</code>. <code class="inline">fx</code> følger <code class="inline">FX_HOME</code> (afviser <code class="inline">.</code>/<code class="inline">..</code>). <code class="inline">kilo</code> redigerer aldrig <code class="inline">KILO_CONFIG_CONTENT</code>.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- =================================================================
+               VIEW 5: DIAGNOSTIK, VEDLIGEHOLD & FEJLFINDING
+               ================================================================= -->
+          <section id="view-diagnostics" class="view-panel">
+            <div class="page-header">
+              <div>
+                <h1 class="page-title">Diagnostik, Vedligehold &amp; Fejlfinding</h1>
+                <p class="page-subtitle">
+                  Søgbar Windows 11-reference til <code class="inline">rea doctor</code>, <code class="inline">_npx</code>-gendannelse (#5259), MSIX/backups, <code class="inline">EOVERRIDE</code>, afinstallation og verifikations-lanes.
+                </p>
+              </div>
+            </div>
+
+            <!-- Søgelinje og Udvid/Skjul knapper -->
+            <div class="search-bar-row">
+              <div class="search-input-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <circle cx="11" cy="11" r="8"></circle>
+                  <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input id="diagSearch" type="search" placeholder="Søg efter fejl, flag eller emne (fx MSIX, 5259, EOVERRIDE, purge-data, doctor, backup)...">
+              </div>
+              <span id="diagCountBadge" class="badge badge-muted">6 emner</span>
+              <button id="expandAllBtn" class="btn btn-sm" type="button">Udvid alle</button>
+              <button id="collapseAllBtn" class="btn btn-sm" type="button">Skjul alle</button>
+            </div>
+
+            <div id="diagEmptyState" class="callout callout-amber" style="display: none;">
+              <div class="callout-body">
+                <strong>Ingen emner matchede din søgning</strong>
+                <p>Prøv et kortere søgeord som <code class="inline">doctor</code>, <code class="inline">npx</code>, <code class="inline">MSIX</code>, <code class="inline">backup</code>, <code class="inline">uninstall</code> eller <code class="inline">verify</code>.</p>
+              </div>
+            </div>
+
+            <!-- Accordion 1: Scoped Doctor & binary_session -->
+            <div class="accordion-item open" data-search="doctor scoped provider ghidra client skill filter-output binary_session tool_availability rea_log_level healthy diagnostics">
+              <button class="accordion-trigger" type="button">
+                <div class="acc-title-group">
+                  <span class="badge badge-cyan">Diagnostik</span>
+                  <span class="acc-title">Scoped <code class="inline">rea doctor</code>-kommandoer &amp; MCP <code class="inline">binary_session</code></span>
+                </div>
+                <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+              <div class="accordion-body">
+                <p>
+                  <code class="inline">rea doctor</code> er strengt <strong>read-only</strong>. Uden parametre reviderer den alle detekterede klienter, skills og valgfrie motorer — derfor kan overordnet <code class="inline">healthy</code> være <code class="inline">false</code>, selvom din valgte Ghidra-arbejdsgang virker. Brug scoped tjek til din specifikke opgave (<code class="inline">scope.mode: "explicit"</code>, hvor kun <code class="inline">scope_checks</code> afgør <code class="inline">healthy</code> og exit-kode):
+                </p>
+                <div class="code-box">
+                  <div class="code-toolbar">
+                    <span class="code-lang">POWERSHELL · Scoped Doctor-kommandoer</span>
+                    <button class="btn btn-sm copy-inline-btn" type="button" data-copy="rea doctor --provider ghidra --json&#10;rea doctor --client claude_code --json&#10;rea doctor --skill --json&#10;rea doctor --filter-output healthy --json&#10;rea analyze-javascript-application C:\sti\til\app --json">Kopiér alle</button>
+                  </div>
+                  <pre class="code-pre"><span class="tok-comment"># Tjek kun Ghidra-motoren (platform, 12.2+, JDK, os\win_x86_64 decompiler)</span>
+rea doctor <span class="tok-flag">--provider</span> ghidra <span class="tok-flag">--json</span>
+
+<span class="tok-comment"># Tjek én specifik agent-registrering (bruger dens registrerede env over terminalen)</span>
+rea doctor <span class="tok-flag">--client</span> claude_code <span class="tok-flag">--json</span>
+
+<span class="tok-comment"># Verificér installerede workflow-instruktioner (identity.skill.state)</span>
+rea doctor <span class="tok-flag">--skill</span> <span class="tok-flag">--json</span>
+
+<span class="tok-comment"># Filtrér direkte til overordnet status (exit-kode er stadig 1 hvis usund)</span>
+rea doctor <span class="tok-flag">--filter-output</span> healthy <span class="tok-flag">--json</span>
+
+<span class="tok-comment"># Statisk JS/Electron-analyse direkte uden native motorer</span>
+rea analyze-javascript-application C:\sti\til\app <span class="tok-flag">--json</span></pre>
+                </div>
+                <ul style="margin-top: 12px;">
+                  <li><strong>Live MCP-tilstand:</strong> <code class="inline">doctor</code> tjekker filer på disken, ikke den kørende MCP-forbindelse. Kald <code class="inline">binary_session</code> med <code class="inline">{}</code> i din agent før valg af operation og aflæs <code class="inline">result.tool_availability</code>.</li>
+                  <li><strong>Ikke-blokerende miljøadvarsel:</strong> Hvis en provider bruger en variabel fra terminalen som klientregistreringen mangler, rapporteres <code class="inline">registration_environment:&lt;client&gt;</code> med <code class="inline">classification: "unknown"</code> uden at gøre <code class="inline">healthy</code> til <code class="inline">false</code>.</li>
+                  <li><strong>Globalt blokerende:</strong> En ugyldig <code class="inline">REA_LOG_LEVEL</code> fejler <em>alle</em> scopes (inkl. enkelt klient eller skill), fordi den eksekverbare afviser den før nogen kommando køres.</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Accordion 2: _npx ERR_MODULE_NOT_FOUND (#5259) -->
+            <div class="accordion-item open" data-search="npx err_module_not_found 5259 cache key npm.cmd modelcontextprotocol index.mjs index.cjs windows security defender">
+              <button class="accordion-trigger" type="button">
+                <div class="acc-title-group">
+                  <span class="badge badge-red">Issue #5259</span>
+                  <span class="acc-title">Gendannelse af ødelagt <code class="inline">_npx</code>-installation (<code class="inline">ERR_MODULE_NOT_FOUND</code>)</span>
+                </div>
+                <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+              <div class="accordion-body">
+                <p>
+                  Hvis REA afslutter med <code class="inline">ERR_MODULE_NOT_FOUND</code> (fx manglende <code class="inline">@modelcontextprotocol/client/dist/index.mjs</code>) under <code class="inline">_npx\&lt;key&gt;\node_modules</code> før <code class="inline">doctor</code> kan køre, skyldes det en ufuldstændig udpakket npx-cache. <code class="inline">npm cache verify</code> reparerer <strong>ikke</strong> manglende filer i en allerede udpakket <code class="inline">_npx</code>-mappe.
+                </p>
+
+                <div class="field" style="max-width: 420px; margin: 12px 0;">
+                  <label for="inNpxCacheKey">Indtast din <code class="inline">_npx</code> Cache Key fra fejlmeddelelsen:</label>
+                  <input id="inNpxCacheKey" class="mono-input" type="text" value="REA_CACHE_KEY" placeholder="Indsæt nøglen fra _npx\<KEY>\node_modules">
+                </div>
+
+                <div class="code-box">
+                  <div class="code-toolbar">
+                    <span class="code-lang">POWERSHELL · Målrettet reparation (bevarer REA-konfiguration, skills og Evidence)</span>
+                    <button id="copyNpxFixBtn" class="btn btn-sm btn-primary" type="button">Kopiér kommandoer</button>
+                  </div>
+                  <pre id="npxFixPreview" class="code-pre"></pre>
+                </div>
+
+                <div class="callout callout-red" style="margin-top: 14px; margin-bottom: 0;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <line x1="15" y1="9" x2="9" y2="15"></line>
+                    <line x1="9" y1="9" x2="15" y2="15"></line>
+                  </svg>
+                  <div class="callout-body">
+                    <strong>Forbudte workarounds</strong>
+                    <p>
+                      Omdøb <strong>ALDRIG</strong> <code class="inline">index.cjs</code> til <code class="inline">index.mjs</code>, og slå <strong>ALDRIG</strong> Windows Security / antivirusbeskyttelse fra for at få opstart til at lykkes. Tjek i stedet installationslogfiler og Windows Sikkerheds beskyttelseshistorik hvis filen forsvinder igen — og skift til global/lokal direkte installation til offline brug.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Accordion 3: Claude Desktop MSIX, Backups & Rollback -->
+            <div class="accordion-item" data-search="claude desktop msix appdata redirection backup recovery sha256 hard link symlink enotdir unmanaged conflict rollback">
+              <button class="accordion-trigger" type="button">
+                <div class="acc-title-group">
+                  <span class="badge badge-amber">Windows MSIX &amp; Backups</span>
+                  <span class="acc-title">Claude Desktop MSIX-advarsel, <code class="inline">.rea.backup</code> &amp; sikker transaktions-rollback</span>
+                </div>
+                <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+              <div class="accordion-body">
+                <ul>
+                  <li><strong>Afslut Claude Desktop helt:</strong> En kørende Claude Desktop-app kan overskrive konfigurationsfilen fra hukommelsen og slette REA-registreringen. Afslut helt fra systembakken før <code class="inline">rea setup</code> eller <code class="inline">rea mcp add</code>.</li>
+                  <li><strong>Windows MSIX AppData redirection:</strong> På Windows afviser registreringen at skrive en Claude Desktop MSIX-konfiguration som den kørende app kan overskrive, eller enhver fil hvor denne proces' MSIX AppData-omdirigering vil aflede skrivningen.</li>
+                  <li><strong>Bevarings- og backup-garantier:</strong>
+                    <ul>
+                      <li>Eksisterende <code class="inline">.rea.backup</code> bevares som første snapshot og overskrives aldrig.</li>
+                      <li>Hvis nuværende bytes afviger fra første snapshot, gemmes en verificeret kopi som <code class="inline">.rea.backup.&lt;sha256&gt;.recovery</code> før redigering.</li>
+                      <li>Førstegangs-oprettelse bruger et eksklusivt <strong>hard link</strong> og fejler uden at overskrive en nyskabt fil (filsystemer uden hard-link-understøttelse kan ikke publicere førstegangs-konfiguration).</li>
+                      <li>Opdages en ændring under skrivning, returneres <code class="inline">reason: "conflict"</code> og den nyere fil bevares.</li>
+                    </ul>
+                  </li>
+                  <li><strong>Skill-mapper og symlinks:</strong> Setup, update og uninstall afviser symbolske links (symlinks) på den valgte skill-mappe eller dens <code class="inline">references</code>-mappe (<code class="inline">doctor</code> rapporterer <code class="inline">unmanaged</code>; ikke-mappe forældre rapporteres som <code class="inline">ENOTDIR</code>). Brug en almindelig mappe eller tilføj <code class="inline">--skill=false</code>.</li>
+                  <li><strong>Fremmed launcher-identitet:</strong> Setup opdaterer kun en eksisterende <code class="inline">rea</code>-registrering hvis dens launcher beviser REA-ejerskab. En anden installationssti betragtes som fremmed og blokerer før backup/skrivning — omdøb eller fjern den manuelt først.</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Accordion 4: npm workspace EOVERRIDE (#3690) -->
+            <div class="accordion-item" data-search="npm workspace eoverride 3690 npx global installation direct launcher working directory">
+              <button class="accordion-trigger" type="button">
+                <div class="acc-title-group">
+                  <span class="badge badge-amber">Issue #3690</span>
+                  <span class="acc-title"><code class="inline">npm</code> workspace <code class="inline">EOVERRIDE</code>-fejl før REA overhovedet starter</span>
+                </div>
+                <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+              <div class="accordion-body">
+                <p>
+                  En <code class="inline">npx</code>-opstart inspicerer automatisk det nuværende projekts npm-konfiguration før REA udføres. Hvis en direkte afhængighed i mappen konflikter med en <code class="inline">overrides</code>-regel, fejler npm med <code class="inline">EOVERRIDE</code> — selv når <code class="inline">rea-agents</code> allerede ligger i cachen. REA er slet ikke startet endnu og kan derfor ikke returnere en MCP-fejl.
+                </p>
+                <p><strong>Løsning (også påkrævet til 100 % offline drift):</strong></p>
+                <div class="code-box">
+                  <div class="code-toolbar">
+                    <span class="code-lang">POWERSHELL · Skift fra npx til direkte global registrering</span>
+                    <button class="btn btn-sm copy-inline-btn" type="button" data-copy="npm install --global rea-agents&#10;rea setup --client cursor --dry-run&#10;# Efter gennemsyn af absolutte stier, anvend og genstart klienten:&#10;rea setup --client cursor">Kopiér</button>
+                  </div>
+                  <pre class="code-pre">npm install <span class="tok-flag">--global</span> rea-agents
+rea setup <span class="tok-flag">--client</span> cursor <span class="tok-flag">--dry-run</span>
+<span class="tok-comment"># Efter gennemsyn af direkte node.exe + rea.mjs sti, anvend og genstart klienten:</span>
+rea setup <span class="tok-flag">--client</span> cursor</pre>
+                </div>
+                <p style="margin-top: 10px; margin-bottom: 0;">
+                  Bemærk at <code class="inline">npm install --global</code> alene <em>ikke</em> erstatter gamle <code class="inline">npx</code>-registreringer — du skal køre <code class="inline">rea setup</code> fra den globale installation (eller bruge MCP JSON-byggeren i denne app). Behold klientens arbejdsmappe, så relative målstier fortsat peger rigtigt.
+                </p>
+              </div>
+            </div>
+
+            <!-- Accordion 5: Update, Uninstall & --purge-data -->
+            <div class="accordion-item" data-search="update uninstall purge-data rea.json evidence captures kuna cache bun 1.2.17 ignore-scripts">
+              <button class="accordion-trigger" type="button">
+                <div class="acc-title-group">
+                  <span class="badge badge-cyan">Vedligehold</span>
+                  <span class="acc-title"><code class="inline">rea update</code>, <code class="inline">rea uninstall</code> og <code class="inline">--purge-data</code></span>
+                </div>
+                <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+              <div class="accordion-body">
+                <div class="grid-2" style="margin-bottom: 12px;">
+                  <div class="callout callout-emerald" style="margin-bottom: 0;">
+                    <div class="callout-body">
+                      <strong>Bevares altid ved <code class="inline">uninstall</code> &amp; <code class="inline">--purge-data</code></strong>
+                      <p>
+                        Node.js, Ghidra, JDK, Evidence-filer, captures, gemt provider-indstillingsfil (<code class="inline">rea.json</code>, også hvis den er ugyldig), urelaterede skills, andre MCP-servere, brugervalgt <code class="inline">REA_KUNA_CACHE_DIR</code> samt symlinks på purge-stier.
+                      </p>
+                    </div>
+                  </div>
+                  <div class="callout callout-amber" style="margin-bottom: 0;">
+                    <div class="callout-body">
+                      <strong>Fjernes ved <code class="inline">uninstall</code> / <code class="inline">--purge-data</code></strong>
+                      <p>
+                        Kun REA-ejede klientregistreringer og administrerede skill-filer. Tilføjes <code class="inline">--purge-data</code>, ryddes desuden legacy cache/state under <code class="inline">~/.rea</code> og standard Kuna-cache.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <ul>
+                  <li><strong><code class="inline">rea update</code>:</strong> Opdaterer kun den npm- eller Bun-globale installation der ejer den kørende CLI (source checkouts og <code class="inline">npx</code> opdateres via deres eget værktøj). Lifecycle scripts forbliver deaktiveret (<code class="inline">--ignore-scripts</code>). Bun kræver version <code class="inline">1.2.17+</code> og en gyldig <code class="inline">package.json</code> i den globale Bun-mappe.</li>
+                  <li><strong>Præflight-sikkerhed:</strong> En ugyldig eller ulæselig klientkonfiguration stopper afinstallation før noget fjernes. Delte lagre som <code class="inline">~/.agents/mcp.json</code> uden identificeret produkt bevares uændret uden at blokere øvrig oprydning.</li>
+                  <li><strong>Lokal Claude-scope:</strong> <code class="inline">rea uninstall</code> rører kun user-level registreringer — fjern lokal projekt-registrering fra projektmappen med <code class="inline">claude mcp remove --scope local rea</code> (med <code class="inline">CLAUDE_CONFIG_DIR</code> ryddet).</li>
+                </ul>
+              </div>
+            </div>
+
+            <!-- Accordion 6: Windows Ghidra Verifikations-lanes & Timeouts -->
+            <div class="accordion-item" data-search="verify:ghidra:windows verify:ghidra:windows:package timeout update_analysis_settings open_binary lazy 330000 decompile">
+              <button class="accordion-trigger" type="button">
+                <div class="acc-title-group">
+                  <span class="badge badge-emerald">Verifikation</span>
+                  <span class="acc-title">Windows Ghidra verifikations-lanes &amp; første-forespørgsels timeouts</span>
+                </div>
+                <svg class="acc-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </button>
+              <div class="accordion-body">
+                <p>
+                  I en source checkout på en kontrolleret Windows x64-maskine kan du køre de officielle verifikations-lanes for at validere den lokale Ghidra 12.2+ og native Windows-sikkerhedsgrænse:
+                </p>
+                <div class="code-box">
+                  <div class="code-toolbar">
+                    <span class="code-lang">POWERSHELL · Windows x64 Verifikations-lanes</span>
+                    <button class="btn btn-sm copy-inline-btn" type="button" data-copy="npm run verify:ghidra:windows&#10;npm run verify:ghidra:windows:package">Kopiér</button>
+                  </div>
+                  <pre class="code-pre"><span class="tok-comment"># Genererer deterministisk native PE-fixture og verificerer alle 27 read-only operationer + cleanup</span>
+npm run verify:ghidra:windows
+
+<span class="tok-comment"># Tester den pakkede CLI/MCP-grænse som almindelig bruger (kræver bygget Windows native bundle + Ghidra/JDK)</span>
+npm run verify:ghidra:windows:package</pre>
+                </div>
+                <ul style="margin-top: 12px;">
+                  <li><strong>Lazy opstart:</strong> <code class="inline">open_binary</code> validerer og binder blot målet uden at vente på Ghidra-import. Den første Ghidra-forespørgsel starter import + auto-analyse (standardfrist: <code class="inline">330.000 ms</code> via <code class="inline">REA_GHIDRA_STARTUP_TIMEOUT_MS</code>).</li>
+                  <li><strong>Runtime-justering i MCP:</strong> På en kørende MCP-server kan <code class="inline">update_analysis_settings</code> sætte <code class="inline">ghidra.startup_timeout_ms</code> og <code class="inline">ghidra.decompile_timeout_seconds</code> (eller <code class="inline">null</code> for ubegrænset) for næste accepterede operation uden genstart — men det ændrer <em>ikke</em> MCP-klientens eget tool-call timeout.</li>
+                  <li><strong>Større filer ved timeout:</strong> Hvis én funktion dekompilerer for længe, afbryder en annulleret forespørgsel hele Ghidra-sessionen. Sæt <code class="inline">REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS</code> (1 – 2.147.483) for at stoppe kun den enkelte dekompilering og genstarte dekompileringsprocessen uden at miste hele importen.</li>
+                </ul>
+              </div>
+            </div>
+          </section>
+
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- =========================================================================
+       100% LOKAL JAVASCRIPT (INGEN EKSTERNE BIBLIOTEKER)
+       ========================================================================= -->
+  <script>
+    (function () {
+      'use strict';
+
+      /* =======================================================================
+         SAFE LOCALSTORAGE HELPERS
+         ======================================================================= */
+      const STORAGE_KEY_CHECKLIST = 'rea_win11_workbench_checklist_v1';
+      const STORAGE_KEY_BUILDER = 'rea_win11_workbench_builder_v1';
+
+      function safeReadJson(key, fallback) {
+        try {
+          const raw = window.localStorage.getItem(key);
+          if (!raw) return fallback;
+          const parsed = JSON.parse(raw);
+          return parsed && typeof parsed === 'object' ? parsed : fallback;
+        } catch (err) {
+          return fallback;
+        }
+      }
+
+      function safeWriteJson(key, value) {
+        try {
+          window.localStorage.setItem(key, JSON.stringify(value));
+        } catch (err) {
+          // Ignorer stille hvis localStorage er blokeret af privat tilstand/sandbox
+        }
+      }
+
+      /* =======================================================================
+         TOAST & CLIPBOARD & BLOB DOWNLOAD UTILITIES
+         ======================================================================= */
+      const toastContainer = document.getElementById('toastContainer');
+
+      function showToast(message, type) {
+        const el = document.createElement('div');
+        el.className = 'toast ' + (type || 'success');
+        const iconColor = type === 'warn' ? '#FBBF24' : '#34D399';
+        el.innerHTML =
+          '<svg viewBox="0 0 24 24" fill="none" stroke="' + iconColor + '" stroke-width="2.2" width="16" height="16">' +
+          (type === 'warn'
+            ? '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line>'
+            : '<polyline points="20 6 9 17 4 12"></polyline>') +
+          '</svg><span></span>';
+        el.querySelector('span').textContent = message;
+        toastContainer.appendChild(el);
+        setTimeout(function () {
+          el.style.opacity = '0';
+          el.style.transform = 'translateY(8px)';
+          el.style.transition = 'opacity 180ms ease, transform 180ms ease';
+          setTimeout(function () {
+            if (el.parentNode) el.parentNode.removeChild(el);
+          }, 190);
+        }, 2600);
+      }
+
+      // Brug document.execCommand('copy') for fuld kompatibilitet i iframes & file://
+      function copyToClipboard(text, successLabel) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          const ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          if (ok) {
+            showToast(successLabel || 'Kopieret til udklipsholderen', 'success');
+            return true;
+          }
+        } catch (err) {
+          // Fald igennem til fejlbesked
+        }
+        showToast('Kunne ikke kopiere automatisk — markér teksten manuelt', 'warn');
+        return false;
+      }
+
+      function downloadBlob(filename, content, mimeType) {
+        try {
+          const blob = new Blob([content], { type: mimeType || 'text/plain;charset=utf-8' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(function () {
+            URL.revokeObjectURL(url);
+          }, 800);
+          showToast('Downloadede ' + filename, 'success');
+        } catch (err) {
+          showToast('Download fejlede i denne browserkontekst', 'warn');
+        }
+      }
+
+      /* =======================================================================
+         SYNTAX HIGHLIGHTING (PURE JS, HTML-ESCAPED)
+         ======================================================================= */
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      function highlightPowerShell(code) {
+        const lines = code.split('\n');
+        return lines.map(function (rawLine) {
+          const escaped = escapeHtml(rawLine);
+          if (/^\s*#/.test(rawLine)) {
+            return '<span class="tok-comment">' + escaped + '</span>';
+          }
+          // Tokeniser forsigtigt strenge, variabler, flag og nøgleord
+          let out = escaped;
+          // Dobbelt- og enkelt-anførselstegn (bevarer indholdet)
+          out = out.replace(/(&quot;|")([^"]*?)(&quot;|")/g, '<span class="tok-string">"$2"</span>');
+          out = out.replace(/'([^']*?)'/g, '<span class="tok-string">\'$1\'</span>');
+          // PowerShell variabler ($env:..., $var) uden for spans ved simpel pass på linjen
+          out = out.replace(/(\$env:[A-Za-z0-9_]+|\$[A-Za-z_][A-Za-z0-9_]*)/g, '<span class="tok-var">$1</span>');
+          // CLI-flag (--flag / -ErrorAction)
+          out = out.replace(/(^|\s)(--?[A-Za-z][A-Za-z0-9_-]*)/g, '$1<span class="tok-flag">$2</span>');
+          // Nøgleord
+          out = out.replace(/\b(try|finally|if|else|Write-Host|Remove-Item|Join-Path|Set-Location|Test-Path)\b/g, '<span class="tok-keyword">$1</span>');
+          return out;
+        }).join('\n');
+      }
+
+      function highlightJson(jsonText) {
+        const escaped = escapeHtml(jsonText);
+        return escaped.replace(
+          /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+          function (match) {
+            if (/^"/.test(match)) {
+              if (/:$/.test(match)) {
+                return '<span class="tok-key">' + match.slice(0, -1) + '</span>:';
+              }
+              return '<span class="tok-string">' + match + '</span>';
+            }
+            if (/true|false|null/.test(match)) {
+              return '<span class="tok-bool">' + match + '</span>';
+            }
+            return '<span class="tok-num">' + match + '</span>';
+          }
+        );
+      }
+
+      /* =======================================================================
+         NAVIGATION RAIL & MOBILE DRAWER
+         ======================================================================= */
+      const navRail = document.getElementById('navRail');
+      const navBackdrop = document.getElementById('navBackdrop');
+      const menuToggle = document.getElementById('menuToggle');
+      const navItems = document.querySelectorAll('.nav-item');
+      const viewPanels = document.querySelectorAll('.view-panel');
+
+      function closeDrawer() {
+        navRail.classList.remove('open');
+        navBackdrop.classList.remove('open');
+      }
+
+      function switchView(viewId) {
+        navItems.forEach(function (btn) {
+          const active = btn.getAttribute('data-view') === viewId;
+          btn.classList.toggle('active', active);
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
+        viewPanels.forEach(function (panel) {
+          panel.classList.toggle('active', panel.id === 'view-' + viewId);
+        });
+        closeDrawer();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      navItems.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          switchView(btn.getAttribute('data-view'));
+        });
+      });
+
+      document.querySelectorAll('[data-jump]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          switchView(btn.getAttribute('data-jump'));
+        });
+      });
+
+      menuToggle.addEventListener('click', function () {
+        const isOpen = navRail.classList.toggle('open');
+        navBackdrop.classList.toggle('open', isOpen);
+      });
+
+      navBackdrop.addEventListener('click', closeDrawer);
+
+      /* =======================================================================
+         MODULE 2: INTERAKTIV OFFLINE & AIR-GAP PAKKELISTE
+         ======================================================================= */
+      const CHECKLIST_STEPS = [
+        {
+          id: 'step_node',
+          title: '1. Hent og installer Node.js (22.23.4+, 24.22.1+ eller 26.12.1+) på lokal NTFS/ReFS disk',
+          desc: 'Undgå Node.js 23, 25, tidligere 26.x-versioner og prereleases. Verificér den installerede version i PowerShell efter installation.',
+          cmd: 'node --version; npm --version'
+        },
+        {
+          id: 'step_jdk',
+          title: '2. Installer 64-bit full JDK 25+ og noter JAVA_HOME',
+          desc: 'JDK skal matche Ghidras application.java.min/max (Ghidra 12.2 kræver JDK 25+), indeholde javac.exe og matche værtens x64-arkitektur uden emulering.',
+          cmd: '"C:\\Program Files\\Java\\jdk-25\\bin\\javac.exe" -version'
+        },
+        {
+          id: 'step_ghidra',
+          title: '3. Udpak Ghidra 12.2+ PUBLIC på lokal NTFS/ReFS disk',
+          desc: 'Udpak til fx C:\\tools\\ghidra_12.2_PUBLIC. Kontrollér at support\\analyzeHeadless.bat og den native decompiler under Ghidra\\Features\\Decompiler\\os\\win_x86_64\\decompile.exe er til stede.',
+          cmd: 'Test-Path "C:\\tools\\ghidra_12.2_PUBLIC\\support\\analyzeHeadless.bat"; Test-Path "C:\\tools\\ghidra_12.2_PUBLIC\\Ghidra\\Features\\Decompiler\\os\\win_x86_64\\decompile.exe"'
+        },
+        {
+          id: 'step_rea_install',
+          title: '4. Installer rea-agents permanent (undgå npx i offline drift)',
+          desc: 'Vælg enten global npm-installation (inkluderer færdigbygget Windows native sikkerhedsmodul) eller lokal source checkout (npm ci + npm run build:cached + Windows x64 native addon fra native/windows/README.md).',
+          cmd: 'npm install --global rea-agents'
+        },
+        {
+          id: 'step_claude_quit',
+          title: '5. Afslut Claude Desktop helt og tjek MSIX AppData redirection',
+          desc: 'En kørende Claude Desktop-app kan overskrive sin konfiguration fra hukommelsen og fjerne REA. Luk helt i systembakken. På Windows afviser REA at skrive til en MSIX-omdirigeret konfiguration.',
+          cmd: 'Get-Process -Name "Claude" -ErrorAction SilentlyContinue'
+        },
+        {
+          id: 'step_doctor',
+          title: '6. Kør rea doctor --json og rea providers --json (read-only validering)',
+          desc: 'Validér Node/Bun-runtime, Ghidra 12.2+, 64-bit full JDK og Windows P0 provider-status før der skrives nogen konfigurationsfiler.',
+          cmd: 'rea doctor --provider ghidra --json; rea providers --json'
+        },
+        {
+          id: 'step_setup_dryrun',
+          title: '7. Kør rea setup --dry-run (eller manuel absolut-sti MCP JSON) og verificér backups',
+          desc: 'Gennemse præcise filstier og direkte launcher-kommandoer uden npx. Ved godkendt opdatering opretter og bevarer REA .rea.backup og evt. .rea.backup.<sha256>.recovery.',
+          cmd: 'rea setup --client claude_code --dry-run --json'
+        }
+      ];
+
+      let checklistState = safeReadJson(STORAGE_KEY_CHECKLIST, {});
+      let resetConfirmArmed = false;
+      let resetConfirmTimer = null;
+
+      const checklistContainer = document.getElementById('checklistContainer');
+      const checklistProgressText = document.getElementById('checklistProgressText');
+      const checklistProgressPct = document.getElementById('checklistProgressPct');
+      const checklistProgressFill = document.getElementById('checklistProgressFill');
+      const navCheckBadge = document.getElementById('navCheckBadge');
+      const resetChecklistBtn = document.getElementById('resetChecklistBtn');
+      const exportChecklistMd = document.getElementById('exportChecklistMd');
+
+      function renderChecklist() {
+        let doneCount = 0;
+        checklistContainer.innerHTML = '';
+
+        CHECKLIST_STEPS.forEach(function (step) {
+          const isDone = Boolean(checklistState[step.id]);
+          if (isDone) doneCount++;
+
+          const item = document.createElement('div');
+          item.className = 'checklist-item' + (isDone ? ' done' : '');
+
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'check-btn';
+          btn.setAttribute('aria-pressed', isDone ? 'true' : 'false');
+          btn.setAttribute('aria-label', 'Markér ' + step.title);
+          btn.innerHTML =
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" width="14" height="14"><polyline points="20 6 9 17 4 12"></polyline></svg>';
+
+          const content = document.createElement('div');
+          content.className = 'check-content';
+
+          const titleEl = document.createElement('div');
+          titleEl.className = 'check-title';
+          titleEl.textContent = step.title;
+
+          const descEl = document.createElement('div');
+          descEl.className = 'check-desc';
+          descEl.textContent = step.desc;
+
+          const cmdRow = document.createElement('div');
+          cmdRow.className = 'check-cmd-row';
+
+          const cmdSpan = document.createElement('span');
+          cmdSpan.className = 'check-cmd-text';
+          cmdSpan.textContent = step.cmd;
+
+          const copyBtn = document.createElement('button');
+          copyBtn.type = 'button';
+          copyBtn.className = 'btn btn-sm';
+          copyBtn.textContent = 'Kopiér';
+          copyBtn.addEventListener('click', function () {
+            copyToClipboard(step.cmd, 'Kommando kopieret');
+          });
+
+          function toggleStep() {
+            checklistState[step.id] = !checklistState[step.id];
+            safeWriteJson(STORAGE_KEY_CHECKLIST, checklistState);
+            renderChecklist();
+          }
+
+          btn.addEventListener('click', toggleStep);
+          titleEl.addEventListener('click', toggleStep);
+
+          cmdRow.appendChild(cmdSpan);
+          cmdRow.appendChild(copyBtn);
+          content.appendChild(titleEl);
+          content.appendChild(descEl);
+          content.appendChild(cmdRow);
+          item.appendChild(btn);
+          item.appendChild(content);
+          checklistContainer.appendChild(item);
+        });
+
+        const total = CHECKLIST_STEPS.length;
+        const pct = Math.round((doneCount / total) * 100);
+        checklistProgressText.textContent = doneCount + ' af ' + total + ' trin fuldført';
+        checklistProgressPct.textContent = pct + '%';
+        checklistProgressFill.style.width = pct + '%';
+        navCheckBadge.textContent = doneCount + '/' + total;
+      }
+
+      // To-kliks nulstilling uden brug af confirm()
+      resetChecklistBtn.addEventListener('click', function () {
+        if (!resetConfirmArmed) {
+          resetConfirmArmed = true;
+          resetChecklistBtn.textContent = 'Klik igen for at nulstille';
+          showToast('Klik på knappen igen inden for 4 sek. for at nulstille', 'warn');
+          clearTimeout(resetConfirmTimer);
+          resetConfirmTimer = setTimeout(function () {
+            resetConfirmArmed = false;
+            resetChecklistBtn.textContent = 'Nulstil tjekliste';
+          }, 4000);
+          return;
+        }
+        clearTimeout(resetConfirmTimer);
+        resetConfirmArmed = false;
+        resetChecklistBtn.textContent = 'Nulstil tjekliste';
+        checklistState = {};
+        safeWriteJson(STORAGE_KEY_CHECKLIST, checklistState);
+        renderChecklist();
+        showToast('Offline-pakkelisten er nulstillet', 'success');
+      });
+
+      exportChecklistMd.addEventListener('click', function () {
+        const lines = [
+          '# REA Offline & Air-Gap Pakkeliste (Windows 11 x64)',
+          '',
+          'Genereret lokalt fra REA Offline Workbench — Windows 11 Edition.',
+          ''
+        ];
+        CHECKLIST_STEPS.forEach(function (step) {
+          const mark = checklistState[step.id] ? 'x' : ' ';
+          lines.push('- [' + mark + '] **' + step.title + '**');
+          lines.push('  - ' + step.desc);
+          lines.push('  - PowerShell: `' + step.cmd + '`');
+        });
+        downloadBlob('rea-win11-offline-pakkeliste.md', lines.join('\n'), 'text/markdown;charset=utf-8');
+      });
+
+      /* =======================================================================
+         MODULE 3 & 4: POWERSHELL + MCP JSON BUILDER (DELT TILSTAND)
+         ======================================================================= */
+      const DEFAULT_BUILDER = {
+        scopeMode: 'standard',
+        nodePath: 'C:\\Program Files\\nodejs\\node.exe',
+        reaScript: 'C:\\tools\\rea\\scripts\\rea.mjs',
+        ghidraDir: 'C:\\tools\\ghidra_12.2_PUBLIC',
+        javaHome: 'C:\\Program Files\\Java\\jdk-25',
+        maxMem: '2G',
+        customMem: '6G',
+        startupTimeout: '330000',
+        decompileTimeout: '',
+        disabledAnalyzers: '',
+        langId: '',
+        cspecId: '',
+        clientTarget: 'claude_code',
+        claudeProfileDir: '.claude-rea',
+        projectDir: 'C:\\projects\\mit-analyse-projekt',
+        checkoutDir: 'C:\\tools\\rea',
+        includeGhidraEnv: true,
+        mcpProvider: '',
+        mcpSchemaProfile: '',
+        mcpMaxBytes: '',
+        mcpToolFamilies: ''
+      };
+
+      let builder = Object.assign({}, DEFAULT_BUILDER, safeReadJson(STORAGE_KEY_BUILDER, {}));
+
+      // Formular-referencer
+      const els = {
+        nodePath: document.getElementById('inNodePath'),
+        reaScript: document.getElementById('inReaScript'),
+        ghidraDir: document.getElementById('inGhidraDir'),
+        javaHome: document.getElementById('inJavaHome'),
+        maxMem: document.getElementById('inMaxMem'),
+        customMem: document.getElementById('inCustomMem'),
+        customMemWrap: document.getElementById('customMemWrap'),
+        startupTimeout: document.getElementById('inStartupTimeout'),
+        decompileTimeout: document.getElementById('inDecompileTimeout'),
+        disabledAnalyzers: document.getElementById('inDisabledAnalyzers'),
+        langId: document.getElementById('inLangId'),
+        cspecId: document.getElementById('inCspecId'),
+        clientTarget: document.getElementById('inClientTarget'),
+        claudeProfileDir: document.getElementById('inClaudeProfileDir'),
+        projectDir: document.getElementById('inProjectDir'),
+        checkoutDir: document.getElementById('inCheckoutDir'),
+        claudeProfileWrap: document.getElementById('claudeProfileFieldWrap'),
+        projectDirWrap: document.getElementById('projectDirFieldWrap'),
+        checkoutDirWrap: document.getElementById('checkoutDirFieldWrap'),
+        psValidationBox: document.getElementById('psValidationBox'),
+        psPreview: document.getElementById('psPreview'),
+        psFilenameLabel: document.getElementById('psFilenameLabel'),
+        includeGhidraEnv: document.getElementById('chkIncludeGhidraEnv'),
+        mcpProvider: document.getElementById('inMcpProvider'),
+        mcpSchemaProfile: document.getElementById('inMcpSchemaProfile'),
+        mcpMaxBytes: document.getElementById('inMcpMaxBytes'),
+        mcpToolFamilies: document.getElementById('inMcpToolFamilies'),
+        jsonPreview: document.getElementById('jsonPreview'),
+        llamaPreview: document.getElementById('llamaPreview')
+      };
+
+      function syncInputsFromState() {
+        els.nodePath.value = builder.nodePath;
+        els.reaScript.value = builder.reaScript;
+        els.ghidraDir.value = builder.ghidraDir;
+        els.javaHome.value = builder.javaHome;
+        els.maxMem.value = builder.maxMem;
+        els.customMem.value = builder.customMem;
+        els.startupTimeout.value = builder.startupTimeout;
+        els.decompileTimeout.value = builder.decompileTimeout;
+        els.disabledAnalyzers.value = builder.disabledAnalyzers;
+        els.langId.value = builder.langId;
+        els.cspecId.value = builder.cspecId;
+        els.clientTarget.value = builder.clientTarget;
+        els.claudeProfileDir.value = builder.claudeProfileDir;
+        els.projectDir.value = builder.projectDir;
+        els.checkoutDir.value = builder.checkoutDir;
+        els.includeGhidraEnv.checked = Boolean(builder.includeGhidraEnv);
+        els.mcpProvider.value = builder.mcpProvider;
+        els.mcpSchemaProfile.value = builder.mcpSchemaProfile;
+        els.mcpMaxBytes.value = builder.mcpMaxBytes;
+        els.mcpToolFamilies.value = builder.mcpToolFamilies;
+
+        // Vis/skjul kontekstfelter
+        els.customMemWrap.style.display = builder.maxMem === 'CUSTOM' ? 'flex' : 'none';
+        els.claudeProfileWrap.style.display = builder.scopeMode === 'claude_profile' ? 'flex' : 'none';
+        els.projectDirWrap.style.display = builder.scopeMode === 'project_local' ? 'flex' : 'none';
+        els.checkoutDirWrap.style.display = builder.scopeMode === 'source_checkout' ? 'flex' : 'none';
+
+        document.querySelectorAll('#scopeModeTabs .mode-card').forEach(function (card) {
+          card.classList.toggle('active', card.getAttribute('data-mode') === builder.scopeMode);
+        });
+      }
+
+      function readStateFromInputs() {
+        builder.nodePath = els.nodePath.value.trim();
+        builder.reaScript = els.reaScript.value.trim();
+        builder.ghidraDir = els.ghidraDir.value.trim();
+        builder.javaHome = els.javaHome.value.trim();
+        builder.maxMem = els.maxMem.value;
+        builder.customMem = els.customMem.value.trim();
+        builder.startupTimeout = els.startupTimeout.value.trim();
+        builder.decompileTimeout = els.decompileTimeout.value.trim();
+        builder.disabledAnalyzers = els.disabledAnalyzers.value.trim();
+        builder.langId = els.langId.value.trim();
+        builder.cspecId = els.cspecId.value.trim();
+        builder.clientTarget = els.clientTarget.value;
+        builder.claudeProfileDir = els.claudeProfileDir.value.trim();
+        builder.projectDir = els.projectDir.value.trim();
+        builder.checkoutDir = els.checkoutDir.value.trim();
+        builder.includeGhidraEnv = els.includeGhidraEnv.checked;
+        builder.mcpProvider = els.mcpProvider.value;
+        builder.mcpSchemaProfile = els.mcpSchemaProfile.value.trim();
+        builder.mcpMaxBytes = els.mcpMaxBytes.value.trim();
+        builder.mcpToolFamilies = els.mcpToolFamilies.value.trim();
+
+        els.customMemWrap.style.display = builder.maxMem === 'CUSTOM' ? 'flex' : 'none';
+        safeWriteJson(STORAGE_KEY_BUILDER, builder);
+      }
+
+      function getEffectiveMaxMem() {
+        return builder.maxMem === 'CUSTOM' ? (builder.customMem || '2G') : builder.maxMem;
+      }
+
+      function psQuote(val) {
+        return '"' + String(val || '').replace(/`/g, '``').replace(/"/g, '`"') + '"';
+      }
+
+      function validateBuilder() {
+        const errors = [];
+        const warnings = [];
+
+        // Nulstil invalid-markeringer
+        [els.startupTimeout, els.decompileTimeout, els.cspecId, els.disabledAnalyzers, els.customMem].forEach(function (el) {
+          el.classList.remove('invalid');
+        });
+
+        // 1. Startup timeout (1 - 2147483647)
+        if (builder.startupTimeout !== '') {
+          const st = Number(builder.startupTimeout);
+          if (!/^\d+$/.test(builder.startupTimeout) || st < 1 || st > 2147483647) {
+            errors.push('REA_GHIDRA_STARTUP_TIMEOUT_MS skal være et heltal mellem 1 og 2.147.483.647 ms (ugyldige værdier fejler opstartsvalidering).');
+            els.startupTimeout.classList.add('invalid');
+          }
+        }
+
+        // 2. Decompile timeout (1 - 2147483)
+        if (builder.decompileTimeout !== '') {
+          const dt = Number(builder.decompileTimeout);
+          if (!/^\d+$/.test(builder.decompileTimeout) || dt < 1 || dt > 2147483) {
+            errors.push('REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS skal være et heltal mellem 1 og 2.147.483 sekunder (forhindrer 32-bit ms-overflow i Ghidra).');
+            els.decompileTimeout.classList.add('invalid');
+          }
+        }
+
+        // 3. Compiler spec uden Language ID
+        if (builder.cspecId && !builder.langId) {
+          errors.push('REA_GHIDRA_COMPILER_SPEC_ID kræver at REA_GHIDRA_LANGUAGE_ID også er angivet — ellers blokerer setup og doctor.');
+          els.cspecId.classList.add('invalid');
+        }
+
+        // 4. Language ID advarsel
+        if (builder.langId) {
+          warnings.push('REA_GHIDRA_LANGUAGE_ID ("' + builder.langId + '") gælder for ALLE Ghidra-imports i serveren indtil genstart. DOS-, raw-, DOL- og PSP-åbninger afvises, og processoren tjekkes ikke mod målets header.');
+        }
+
+        // 5. Disabled analyzers regler (max 32, max 120 tegn, tilladte tegn)
+        if (builder.disabledAnalyzers) {
+          const names = builder.disabledAnalyzers.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+          if (names.length > 32) {
+            errors.push('REA_GHIDRA_DISABLED_ANALYZERS må højst indeholde 32 analysatornavne.');
+            els.disabledAnalyzers.classList.add('invalid');
+          }
+          const badName = names.find(function (n) {
+            return n.length > 120 || !/^[A-Za-z0-9][A-Za-z0-9 ._-]*$/.test(n);
+          });
+          if (badName) {
+            errors.push('Ugyldigt analysatornavn i REA_GHIDRA_DISABLED_ANALYZERS: "' + badName + '". Navne skal starte med bogstav/tal og må kun indeholde bogstaver, tal, mellemrum, punktum, understregning og bindestreg (maks. 120 tegn).');
+            els.disabledAnalyzers.classList.add('invalid');
+          }
+        }
+
+        // 6. Custom heap format
+        if (builder.maxMem === 'CUSTOM' && !/^\d+[KMGkmg]$/.test(builder.customMem)) {
+          warnings.push('GHIDRA_HEADLESS_MAXMEM bør angives som JVM-størrelse (fx 512M, 1536M eller 6G), ellers fejler Java-opstart.');
+          els.customMem.classList.add('invalid');
+        }
+
+        // 7. Claude Desktop påmindelse
+        if (builder.clientTarget === 'claude_desktop') {
+          warnings.push('Claude Desktop valgt: Afslut Claude Desktop helt fra systembakken før setup. På Windows afvises MSIX-omdirigerede konfigurationer automatisk.');
+        }
+
+        // 8. MCPorter påmindelse
+        if (builder.clientTarget === 'mcporter') {
+          warnings.push('MCPorter importerer allerede andre klienters registreringer. Setup vælger den aldrig ved detektion — eksplicit --client mcporter er påkrævet.');
+        }
+
+        // Render valideringsboks
+        let html = '';
+        if (errors.length) {
+          html += '<div class="callout callout-red"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg><div class="callout-body"><strong>Valideringsfejl (skal rettes før kørsel)</strong>' +
+            errors.map(function (e) { return '<p>• ' + escapeHtml(e) + '</p>'; }).join('') +
+            '</div></div>';
+        }
+        if (warnings.length) {
+          html += '<div class="callout callout-amber"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg><div class="callout-body"><strong>Tekniske bemærkninger</strong>' +
+            warnings.map(function (w) { return '<p>• ' + escapeHtml(w) + '</p>'; }).join('') +
+            '</div></div>';
+        }
+        els.psValidationBox.innerHTML = html;
+      }
+
+      let currentPsText = '';
+      let currentPsFilename = 'rea-win11-session.ps1';
+      let currentJsonText = '';
+      let currentLlamaText = '';
+
+      function buildEnvLines(indent) {
+        const pad = indent || '';
+        const lines = [];
+        if (builder.ghidraDir) {
+          lines.push(pad + '$env:GHIDRA_INSTALL_DIR = ' + psQuote(builder.ghidraDir));
+        }
+        if (builder.javaHome) {
+          lines.push(pad + '$env:JAVA_HOME = ' + psQuote(builder.javaHome));
+        }
+        const mem = getEffectiveMaxMem();
+        if (mem) {
+          lines.push(pad + '$env:GHIDRA_HEADLESS_MAXMEM = ' + psQuote(mem));
+        }
+        if (builder.startupTimeout && builder.startupTimeout !== '330000') {
+          lines.push(pad + '$env:REA_GHIDRA_STARTUP_TIMEOUT_MS = ' + psQuote(builder.startupTimeout));
+        } else if (builder.startupTimeout === '330000') {
+          lines.push(pad + '# Standard opstartsfrist er 330000 ms (sættes eksplicit her for sporbarhed)');
+          lines.push(pad + '$env:REA_GHIDRA_STARTUP_TIMEOUT_MS = "330000"');
+        }
+        if (builder.decompileTimeout) {
+          lines.push(pad + '$env:REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS = ' + psQuote(builder.decompileTimeout));
+        }
+        if (builder.disabledAnalyzers) {
+          lines.push(pad + '$env:REA_GHIDRA_DISABLED_ANALYZERS = ' + psQuote(builder.disabledAnalyzers));
+        }
+        if (builder.langId) {
+          lines.push(pad + '$env:REA_GHIDRA_LANGUAGE_ID = ' + psQuote(builder.langId));
+        }
+        if (builder.cspecId) {
+          lines.push(pad + '$env:REA_GHIDRA_COMPILER_SPEC_ID = ' + psQuote(builder.cspecId));
+        }
+        return lines;
+      }
+
+      function generatePowerShell() {
+        const nodeExe = builder.nodePath || 'C:\\Program Files\\nodejs\\node.exe';
+        const reaMjs = builder.reaScript || 'C:\\tools\\rea\\scripts\\rea.mjs';
+        const client = builder.clientTarget || 'claude_code';
+        const lines = [];
+
+        lines.push('# ============================================================================');
+        lines.push('# REA Offline Workbench — Genereret Windows 11 PowerShell-script');
+        lines.push('# Platform: Windows 11 x64 | Ghidra P0 (Read-Only) | Offline / Direkte sti');
+        lines.push('# ============================================================================');
+        lines.push('$ErrorActionPreference = "Stop"');
+        lines.push('');
+
+        if (builder.scopeMode === 'standard') {
+          currentPsFilename = 'rea-win11-session.ps1';
+          lines.push('# 1. Sæt Ghidra 12.2+ og 64-bit full JDK miljøvariabler i denne session');
+          lines.push.apply(lines, buildEnvLines(''));
+          lines.push('');
+          lines.push('# 2. Read-only diagnostik af Ghidra P0 og registrerede providers');
+          lines.push('Write-Host "Kører read-only REA diagnostik..." -ForegroundColor Cyan');
+          lines.push('& ' + psQuote(nodeExe) + ' ' + psQuote(reaMjs) + ' doctor --provider ghidra --json');
+          lines.push('& ' + psQuote(nodeExe) + ' ' + psQuote(reaMjs) + ' providers --json');
+          lines.push('');
+          lines.push('# 3. Gennemse setup-plan for valgt klient uden at skrive filer (--dry-run)');
+          lines.push('& ' + psQuote(nodeExe) + ' ' + psQuote(reaMjs) + ' setup --client ' + client + ' --dry-run --json');
+          lines.push('');
+          lines.push('# Når planen er godkendt (og klienten er afsluttet), kør uden --dry-run:');
+          lines.push('# & ' + psQuote(nodeExe) + ' ' + psQuote(reaMjs) + ' setup --client ' + client);
+        } else if (builder.scopeMode === 'claude_profile') {
+          currentPsFilename = 'rea-claude-isolated-profile.ps1';
+          const prof = builder.claudeProfileDir || '.claude-rea';
+          const isAbs = /^[A-Za-z]:\\/.test(prof);
+          const profExpr = isAbs ? psQuote(prof) : 'Join-Path $HOME ' + psQuote(prof);
+
+          lines.push('# Isoleret Claude Code profil via CLAUDE_CONFIG_DIR med sikker try/finally-gendannelse');
+          lines.push('$previousClaudeConfigDir = $env:CLAUDE_CONFIG_DIR');
+          lines.push('try {');
+          lines.push('  $env:CLAUDE_CONFIG_DIR = ' + profExpr);
+          lines.push.apply(lines, buildEnvLines('  '));
+          lines.push('');
+          lines.push('  # Gennemse plan for den isolerede profil først (--dry-run)');
+          lines.push('  & ' + psQuote(nodeExe) + ' ' + psQuote(reaMjs) + ' setup --client claude_code --dry-run');
+          lines.push('');
+          lines.push('  # Efter godkendelse: fjern kommentaren herunder for at skrive registrering + skill');
+          lines.push('  # & ' + psQuote(nodeExe) + ' ' + psQuote(reaMjs) + ' setup --client claude_code');
+          lines.push('');
+          lines.push('  # Kontrollér profilens MCP-liste og scoped doctor-status');
+          lines.push('  claude mcp list');
+          lines.push('  & ' + psQuote(nodeExe) + ' ' + psQuote(reaMjs) + ' doctor --client claude_code --skill --json');
+          lines.push('');
+          lines.push('  # Start Claude Code i den isolerede profil:');
+          lines.push('  # claude');
+          lines.push('');
+          lines.push('  # Eventuel oprydning kun for denne profil (bevarer øvrige klienter):');
+          lines.push('  # claude mcp remove --scope user rea');
+          lines.push('} finally {');
+          lines.push('  if ($null -eq $previousClaudeConfigDir) {');
+          lines.push('    Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue');
+          lines.push('  } else {');
+          lines.push('    $env:CLAUDE_CONFIG_DIR = $previousClaudeConfigDir');
+          lines.push('  }');
+          lines.push('}');
+        } else if (builder.scopeMode === 'project_local') {
+          currentPsFilename = 'rea-claude-local-project.ps1';
+          const projDir = builder.projectDir || 'C:\\projects\\mit-analyse-projekt';
+          lines.push('# Registrér REA udelukkende i ét projekt via Claude Code local scope');
+          lines.push('# Undgår --scope project (.mcp.json i repo) og bruger standardprofilen.');
+          lines.push('');
+          lines.push('# 1. Sørg for at CLAUDE_CONFIG_DIR er ryddet i hele den lokale livscyklus');
+          lines.push('$previousClaudeConfigDir = $env:CLAUDE_CONFIG_DIR');
+          lines.push('Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue');
+          lines.push('');
+          lines.push('try {');
+          lines.push('  Set-Location ' + psQuote(projDir));
+          lines.push('');
+          lines.push('  # 2. Tilføj direkte absolut launcher med eksplicitte --env værdier');
+          const envFlags = [];
+          if (builder.ghidraDir) envFlags.push('--env ' + psQuote('GHIDRA_INSTALL_DIR=' + builder.ghidraDir));
+          if (builder.javaHome) envFlags.push('--env ' + psQuote('JAVA_HOME=' + builder.javaHome));
+          if (getEffectiveMaxMem()) envFlags.push('--env ' + psQuote('GHIDRA_HEADLESS_MAXMEM=' + getEffectiveMaxMem()));
+          if (builder.startupTimeout) envFlags.push('--env ' + psQuote('REA_GHIDRA_STARTUP_TIMEOUT_MS=' + builder.startupTimeout));
+          if (builder.decompileTimeout) envFlags.push('--env ' + psQuote('REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS=' + builder.decompileTimeout));
+          if (builder.disabledAnalyzers) envFlags.push('--env ' + psQuote('REA_GHIDRA_DISABLED_ANALYZERS=' + builder.disabledAnalyzers));
+          if (builder.langId) envFlags.push('--env ' + psQuote('REA_GHIDRA_LANGUAGE_ID=' + builder.langId));
+          if (builder.cspecId) envFlags.push('--env ' + psQuote('REA_GHIDRA_COMPILER_SPEC_ID=' + builder.cspecId));
+
+          const envStr = envFlags.length ? ' ' + envFlags.join(' ') : '';
+          lines.push('  claude mcp add --scope local' + envStr + ' rea -- ' + psQuote(nodeExe) + ' ' + psQuote(reaMjs) + ' mcp');
+          lines.push('');
+          lines.push('  # 3. Verificér fra projektmappen (og sammenlign fra en anden mappe)');
+          lines.push('  claude mcp list');
+          lines.push('');
+          lines.push('  # Bemærk: rea doctor / rea update / rea uninstall styrer ikke --scope local.');
+          lines.push('  # For at fjerne igen fra samme projektmappe:');
+          lines.push('  # claude mcp remove --scope local rea');
+          lines.push('} finally {');
+          lines.push('  if ($null -ne $previousClaudeConfigDir) {');
+          lines.push('    $env:CLAUDE_CONFIG_DIR = $previousClaudeConfigDir');
+          lines.push('  }');
+          lines.push('}');
+        } else if (builder.scopeMode === 'source_checkout') {
+          currentPsFilename = 'rea-offline-source-build.ps1';
+          const chkDir = builder.checkoutDir || 'C:\\tools\\rea';
+          lines.push('# Byg lokal REA source checkout og opdatér klientens skill uden brug af npx');
+          lines.push('# VIGTIGT: Kør ALDRIG "npx rea-agents" inde fra checkout-mappen!');
+          lines.push('');
+          lines.push('Set-Location ' + psQuote(chkDir));
+          lines.push('');
+          lines.push('# 1. Installer afhængigheder (kræver offline npm-cache eller forudhentet node_modules) og byg');
+          lines.push('npm ci');
+          lines.push('npm run build:cached');
+          lines.push('');
+          lines.push('# BEMÆRK FOR WINDOWS: npm ci + build:cached bygger IKKE Windows x64 native addon.');
+          lines.push('# Følg CONTRIBUTING.md#windows-source-checkouts / native/windows/README.md for native kontroller.');
+          lines.push('');
+          lines.push('# 2. Sæt Ghidra/JDK miljø og verificér lokal checkout direkte via node.exe');
+          lines.push.apply(lines, buildEnvLines(''));
+          lines.push('& ' + psQuote(nodeExe) + ' ' + psQuote(chkDir + '\\scripts\\rea.mjs') + ' doctor --provider ghidra --json');
+          lines.push('');
+          lines.push('# 3. Gennemse og opdatér kun skill-filer for valgt klient (' + client + ')');
+          lines.push('& ' + psQuote(nodeExe) + ' ' + psQuote(chkDir + '\\scripts\\rea.mjs') + ' setup --skill-client ' + client + ' --dry-run --json');
+          lines.push('# Efter gennemsyn, påfør opdatering og genstart klienten:');
+          lines.push('# & ' + psQuote(nodeExe) + ' ' + psQuote(chkDir + '\\scripts\\rea.mjs') + ' setup --skill-client ' + client + ' --yes --json');
+        }
+
+        currentPsText = lines.join('\n');
+        els.psFilenameLabel.textContent = 'POWERSHELL · ' + currentPsFilename;
+        els.psPreview.innerHTML = highlightPowerShell(currentPsText);
+      }
+
+      function generateMcpJson() {
+        const nodeExe = builder.nodePath || 'C:\\Program Files\\nodejs\\node.exe';
+        const reaMjs = builder.reaScript || 'C:\\tools\\rea\\scripts\\rea.mjs';
+
+        const envObj = {};
+        if (builder.includeGhidraEnv) {
+          if (builder.ghidraDir) envObj.GHIDRA_INSTALL_DIR = builder.ghidraDir;
+          if (builder.javaHome) envObj.JAVA_HOME = builder.javaHome;
+          const mem = getEffectiveMaxMem();
+          if (mem) envObj.GHIDRA_HEADLESS_MAXMEM = mem;
+          if (builder.startupTimeout) envObj.REA_GHIDRA_STARTUP_TIMEOUT_MS = builder.startupTimeout;
+          if (builder.decompileTimeout) envObj.REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS = builder.decompileTimeout;
+          if (builder.disabledAnalyzers) envObj.REA_GHIDRA_DISABLED_ANALYZERS = builder.disabledAnalyzers;
+          if (builder.langId) envObj.REA_GHIDRA_LANGUAGE_ID = builder.langId;
+          if (builder.cspecId) envObj.REA_GHIDRA_COMPILER_SPEC_ID = builder.cspecId;
+        }
+        if (builder.mcpProvider) envObj.REA_ANALYSIS_PROVIDER = builder.mcpProvider;
+        if (builder.mcpSchemaProfile) envObj.REA_MCP_OUTPUT_SCHEMA_PROFILE = builder.mcpSchemaProfile;
+        if (builder.mcpMaxBytes) envObj.REA_MCP_MAX_RESPONSE_BYTES = builder.mcpMaxBytes;
+        if (builder.mcpToolFamilies) envObj.REA_MCP_TOOL_FAMILIES = builder.mcpToolFamilies;
+
+        const reaEntry = {
+          command: nodeExe,
+          args: [reaMjs, 'mcp']
+        };
+        if (Object.keys(envObj).length > 0) {
+          reaEntry.env = envObj;
+        }
+
+        const config = {
+          mcpServers: {
+            rea: reaEntry
+          }
+        };
+
+        currentJsonText = JSON.stringify(config, null, 2);
+        els.jsonPreview.innerHTML = highlightJson(currentJsonText);
+
+        // Generér llama.cpp stdio snippet
+        const llamaConfig = {
+          name: 'rea',
+          transport: 'stdio',
+          command: nodeExe,
+          args: [reaMjs, 'mcp']
+        };
+        if (Object.keys(envObj).length > 0) {
+          llamaConfig.env = envObj;
+        }
+        currentLlamaText = JSON.stringify(llamaConfig, null, 2);
+        els.llamaPreview.innerHTML = highlightJson(currentLlamaText);
+      }
+
+      function refreshBuilderOutputs() {
+        readStateFromInputs();
+        validateBuilder();
+        generatePowerShell();
+        generateMcpJson();
+      }
+
+      // Lyt på alle builder-felter
+      [
+        els.nodePath, els.reaScript, els.ghidraDir, els.javaHome, els.maxMem,
+        els.customMem, els.startupTimeout, els.decompileTimeout, els.disabledAnalyzers,
+        els.langId, els.cspecId, els.clientTarget, els.claudeProfileDir,
+        els.projectDir, els.checkoutDir, els.includeGhidraEnv, els.mcpProvider,
+        els.mcpSchemaProfile, els.mcpMaxBytes, els.mcpToolFamilies
+      ].forEach(function (el) {
+        el.addEventListener('input', refreshBuilderOutputs);
+        el.addEventListener('change', refreshBuilderOutputs);
+      });
+
+      // Lyt på Scope Mode knapper
+      document.querySelectorAll('#scopeModeTabs .mode-card').forEach(function (card) {
+        card.addEventListener('click', function () {
+          builder.scopeMode = card.getAttribute('data-mode');
+          syncInputsFromState();
+          refreshBuilderOutputs();
+        });
+      });
+
+      // Kopier / Download knapper (PowerShell)
+      function copyPs() {
+        copyToClipboard(currentPsText, 'PowerShell-script kopieret');
+      }
+      function downloadPs() {
+        downloadBlob(currentPsFilename, currentPsText, 'text/plain;charset=utf-8');
+      }
+      document.getElementById('copyPsBtn').addEventListener('click', copyPs);
+      document.getElementById('copyPsBtnInline').addEventListener('click', copyPs);
+      document.getElementById('downloadPsBtn').addEventListener('click', downloadPs);
+      document.getElementById('downloadPsBtnInline').addEventListener('click', downloadPs);
+
+      // Nulstil builder (2-kliks bekræftelse)
+      const resetBuilderBtn = document.getElementById('resetBuilderBtn');
+      let resetBuilderArmed = false;
+      let resetBuilderTimer = null;
+      resetBuilderBtn.addEventListener('click', function () {
+        if (!resetBuilderArmed) {
+          resetBuilderArmed = true;
+          resetBuilderBtn.textContent = 'Klik igen for at nulstille';
+          showToast('Klik igen inden for 4 sek. for at gendanne Windows 11-standardværdier', 'warn');
+          clearTimeout(resetBuilderTimer);
+          resetBuilderTimer = setTimeout(function () {
+            resetBuilderArmed = false;
+            resetBuilderBtn.textContent = 'Nulstil felter';
+          }, 4000);
+          return;
+        }
+        clearTimeout(resetBuilderTimer);
+        resetBuilderArmed = false;
+        resetBuilderBtn.textContent = 'Nulstil felter';
+        builder = Object.assign({}, DEFAULT_BUILDER);
+        safeWriteJson(STORAGE_KEY_BUILDER, builder);
+        syncInputsFromState();
+        refreshBuilderOutputs();
+        showToast('Standardværdier for Windows 11 gendannet', 'success');
+      });
+
+      // Kopier / Download knapper (MCP JSON & llama.cpp)
+      function copyJson() {
+        copyToClipboard(currentJsonText, 'MCP JSON kopieret');
+      }
+      function downloadJson() {
+        downloadBlob('rea-mcp-config.json', currentJsonText, 'application/json;charset=utf-8');
+      }
+      document.getElementById('copyJsonBtn').addEventListener('click', copyJson);
+      document.getElementById('copyJsonBtnInline').addEventListener('click', copyJson);
+      document.getElementById('downloadJsonBtn').addEventListener('click', downloadJson);
+      document.getElementById('downloadJsonBtnInline').addEventListener('click', downloadJson);
+      document.getElementById('copyLlamaBtn').addEventListener('click', function () {
+        copyToClipboard(currentLlamaText, 'llama.cpp stdio snippet kopieret');
+      });
+
+      /* =======================================================================
+         MODULE 5: DIAGNOSTIK ACCORDION, SØGNING & #5259 CACHE KEY GENERATOR
+         ======================================================================= */
+      const inNpxCacheKey = document.getElementById('inNpxCacheKey');
+      const npxFixPreview = document.getElementById('npxFixPreview');
+      const copyNpxFixBtn = document.getElementById('copyNpxFixBtn');
+      let currentNpxFixText = '';
+
+      function updateNpxFixCommands() {
+        const key = (inNpxCacheKey.value.trim() || 'REA_CACHE_KEY').replace(/\s+/g, '');
+        currentNpxFixText = [
+          '# 1. Stop REA-processer og agent-klienter, der bruger denne _npx-indgang',
+          '# 2. Identificér cache-mappe og bekræft den ramte indgang:',
+          'npm.cmd config get cache',
+          'npm.cmd cache npx ls',
+          'npm.cmd cache npx info ' + key,
+          '',
+          '# 3. Fjern kun den beskadigede cache-nøgle og geninstaller/verificér (kræver registry-adgang):',
+          'npm.cmd cache npx rm ' + key,
+          'npx.cmd --yes rea-agents@6.7.0 doctor --json'
+        ].join('\n');
+        npxFixPreview.innerHTML = highlightPowerShell(currentNpxFixText);
+      }
+
+      inNpxCacheKey.addEventListener('input', updateNpxFixCommands);
+      copyNpxFixBtn.addEventListener('click', function () {
+        copyToClipboard(currentNpxFixText, 'npx-gendannelseskommandoer kopieret');
+      });
+
+      // Accordion toggles
+      const accordionItems = Array.from(document.querySelectorAll('.accordion-item'));
+      accordionItems.forEach(function (item) {
+        const trigger = item.querySelector('.accordion-trigger');
+        trigger.addEventListener('click', function () {
+          item.classList.toggle('open');
+        });
+      });
+
+      // Udvid / skjul alle
+      document.getElementById('expandAllBtn').addEventListener('click', function () {
+        accordionItems.forEach(function (item) {
+          if (!item.classList.contains('hidden-item')) item.classList.add('open');
+        });
+      });
+      document.getElementById('collapseAllBtn').addEventListener('click', function () {
+        accordionItems.forEach(function (item) {
+          item.classList.remove('open');
+        });
+      });
+
+      // Realtids-søgning i fejlfinding
+      const diagSearch = document.getElementById('diagSearch');
+      const diagCountBadge = document.getElementById('diagCountBadge');
+      const diagEmptyState = document.getElementById('diagEmptyState');
+
+      diagSearch.addEventListener('input', function () {
+        const q = diagSearch.value.trim().toLowerCase();
+        let visible = 0;
+
+        accordionItems.forEach(function (item) {
+          const hay = (item.getAttribute('data-search') + ' ' + item.textContent).toLowerCase();
+          const match = !q || hay.indexOf(q) !== -1;
+          item.classList.toggle('hidden-item', !match);
+          if (match) {
+            visible++;
+            if (q) item.classList.add('open');
+          }
+        });
+
+        diagCountBadge.textContent = visible + (visible === 1 ? ' emne' : ' emner');
+        diagEmptyState.style.display = visible === 0 ? 'flex' : 'none';
+      });
+
+      // Generelle inline copy-knapper
+      document.querySelectorAll('.copy-inline-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const txt = btn.getAttribute('data-copy');
+          if (txt) copyToClipboard(txt, 'Kopieret til udklipsholderen');
+        });
+      });
+
+      /* =======================================================================
+         INITIALISERING
+         ======================================================================= */
+      renderChecklist();
+      syncInputsFromState();
+      refreshBuilderOutputs();
+      updateNpxFixCommands();
+    })();
+  </script>
+</body>
+</html>

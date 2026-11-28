@@ -1,21 +1,33 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, HardDrive, Save, ShieldCheck, Terminal } from 'lucide-react';
+import { CheckCircle2, HardDrive, Save, Server, ShieldCheck, Terminal } from 'lucide-react';
 import { OFFLINE_AI_PLATFORMS, OfflineAiPlatformId } from '@/lib/rea-catalog';
 import { generateWin11OfflineBundle } from '@/lib/win11-offline';
 import { saveSystemConfigToFirestore } from '@/lib/firebase';
 import { useFirebase } from './FirebaseProvider';
 import { CodeArtifactBox } from './CodeArtifactBox';
+import { Win11PowerShellAndMcpPanel } from './Win11PowerShellAndMcpPanel';
 
 type ArtifactTab = 'bootstrap' | 'server' | 'mcp_config' | 'verify';
+export type Win11SubView = 'winrea_bundle' | 'powershell' | 'mcp';
 
 export function Win11OfflineBuilder({
+  subView,
+  onSubViewChange,
   onSavedToast,
 }: {
+  subView?: Win11SubView;
+  onSubViewChange?: (next: Win11SubView) => void;
   onSavedToast: (msg: string) => void;
 }) {
   const { user, signInWithGoogle } = useFirebase();
+  const [internalSubView, setInternalSubView] = useState<Win11SubView>('winrea_bundle');
+  const activeSubView = subView ?? internalSubView;
+  const setActiveSubView = (next: Win11SubView) => {
+    setInternalSubView(next);
+    onSubViewChange?.(next);
+  };
   const [systemName, setSystemName] = useState('WinREA');
   const [installRoot, setInstallRoot] = useState('C:\\WinREA');
   const [nodeExePath, setNodeExePath] = useState('C:\\Program Files\\nodejs\\node.exe');
@@ -109,26 +121,75 @@ export function Win11OfflineBuilder({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200">
         <div className="space-y-1.5 max-w-3xl">
           <p className="text-xs font-medium text-blue-700">
-            Standalone Windows 11 x64 Architecture · Offline AI Platform Ready
+            Standalone Windows 11 x64 Architecture · PowerShell Scope Sessions · Direct Stdio MCP
           </p>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 text-balance">
             WinREA Offline System Builder
           </h1>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Build your own self-contained, air-gapped Windows 11 reverse-engineering system modeled on REA’s Windows P0 security boundaries—fixed NTFS/ReFS volumes, private owner-only DACLs, Ghidra 12.2+ read-only bridge, and direct stdio MCP for local AI runtimes with zero cloud or npx lookups.
+            Build your own self-contained, air-gapped Windows 11 reverse-engineering system modeled on REA’s Windows P0 security boundaries—or generate validated PowerShell session/scope scripts and synced Direct Stdio MCP / <span className="font-mono">llama.cpp</span> JSON configs with zero cloud or <span className="font-mono">npx</span> lookups.
           </p>
         </div>
+        {activeSubView === 'winrea_bundle' && (
+          <button
+            type="button"
+            onClick={handleSaveProfile}
+            disabled={saving}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Save className="w-4 h-4" />
+            {saving ? 'Saving...' : user ? 'Save System Profile' : 'Sign in to Save Profile'}
+          </button>
+        )}
+      </div>
+
+      {/* 3-Tab Sub-View Switcher */}
+      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit max-w-full">
         <button
           type="button"
-          onClick={handleSaveProfile}
-          disabled={saving}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
+          onClick={() => setActiveSubView('winrea_bundle')}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+            activeSubView === 'winrea_bundle'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
         >
-          <Save className="w-4 h-4" />
-          {saving ? 'Saving...' : user ? 'Save System Profile' : 'Sign in to Save Profile'}
+          <HardDrive className="w-3.5 h-3.5" />
+          Standalone WinREA System
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubView('powershell')}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+            activeSubView === 'powershell'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Terminal className="w-3.5 h-3.5" />
+          PowerShell &amp; Scope Generator
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubView('mcp')}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+            activeSubView === 'mcp'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Server className="w-3.5 h-3.5" />
+          Direct Stdio MCP &amp; llama.cpp
         </button>
       </div>
 
+      {activeSubView !== 'winrea_bundle' ? (
+        <Win11PowerShellAndMcpPanel
+          activeMode={activeSubView}
+          onSavedToast={onSavedToast}
+        />
+      ) : (
+        <>
       {saveError && (
         <div className="p-3.5 text-sm text-red-800 bg-red-50 border border-red-200 rounded-md">
           {saveError}
@@ -392,6 +453,8 @@ export function Win11OfflineBuilder({
           </div>
         </section>
       </div>
+        </>
+      )}
     </div>
   );
 }

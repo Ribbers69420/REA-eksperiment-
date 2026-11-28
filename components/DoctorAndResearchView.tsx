@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Markdown from 'react-markdown';
 import {
   AlertTriangle,
+  BookOpen,
   Brain,
   CheckCircle2,
   ExternalLink,
@@ -18,6 +19,7 @@ import { DOCTOR_PRESETS, HOST_OS_OPTIONS, HostOsId } from '@/lib/rea-catalog';
 import { parseDoctorDiagnostic } from '@/lib/rea-engine';
 import { saveRunbookToFirestore } from '@/lib/firebase';
 import { useFirebase } from './FirebaseProvider';
+import { TroubleshootingKbPanel } from './TroubleshootingKbPanel';
 
 const GROUNDED_PRESETS = [
   'What is the latest published version of rea-agents on npm and recent changelog highlights for morluto/rea?',
@@ -30,11 +32,11 @@ export function DoctorAndResearchView({
   initialTab = 'doctor',
   onSavedToast,
 }: {
-  initialTab?: 'doctor' | 'research';
+  initialTab?: 'doctor' | 'kb' | 'research';
   onSavedToast: (msg: string) => void;
 }) {
   const { user, signInWithGoogle } = useFirebase();
-  const [activeTab, setActiveTab] = useState<'doctor' | 'research'>(initialTab);
+  const [activeTab, setActiveTab] = useState<'doctor' | 'kb' | 'research'>(initialTab);
 
   // Doctor state
   const [hostOs, setHostOs] = useState<HostOsId>('windows_11_x64');
@@ -172,17 +174,17 @@ export function DoctorAndResearchView({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200">
         <div className="space-y-1.5 max-w-3xl">
           <p className="text-xs font-medium text-blue-700">
-            Deterministic Parser · High-Thinking Diagnostics · Google Search Grounding
+            Deterministic Parser · Troubleshooting KB · High-Thinking Diagnostics · Google Search Grounding
           </p>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 text-balance">
-            Readiness Doctor &amp; Live Release Grounding
+            Readiness Doctor, Troubleshooting KB &amp; Grounding
           </h1>
           <p className="text-sm text-slate-600 leading-relaxed">
-            Inspect <span className="font-mono">rea doctor --json</span> reports instantly, run deep-thinking root-cause analysis on complex failures, or look up current <span className="font-mono">morluto/rea</span> releases and upstream Ghidra/Hopper issues with live web citations.
+            Inspect <span className="font-mono">rea doctor --json</span> reports instantly, search Windows 11 recovery recipes (including <span className="font-mono">_npx</span> Issue #5259 and MSIX backups), run deep-thinking diagnostics, or look up live <span className="font-mono">morluto/rea</span> releases.
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg shrink-0">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit max-w-full shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab('doctor')}
@@ -192,6 +194,16 @@ export function DoctorAndResearchView({
           >
             <Stethoscope className="w-3.5 h-3.5" />
             Readiness Doctor
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('kb')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+              activeTab === 'kb' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5" />
+            Troubleshooting KB
           </button>
           <button
             type="button"
@@ -206,7 +218,9 @@ export function DoctorAndResearchView({
         </div>
       </div>
 
-      {activeTab === 'doctor' ? (
+      {activeTab === 'kb' ? (
+        <TroubleshootingKbPanel onToast={onSavedToast} />
+      ) : activeTab === 'doctor' ? (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           <section className="xl:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
             <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
