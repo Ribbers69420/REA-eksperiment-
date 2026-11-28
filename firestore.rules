@@ -1,0 +1,207 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Phase 3: Global Hardened Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasValidParentUser(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) &&
+        get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+    }
+
+    function isValidStringList(listVal, maxLen) {
+      return listVal is list &&
+        listVal.size() <= maxLen &&
+        (listVal.size() == 0 || listVal[0] is string);
+    }
+
+    // Validation Blueprint: UserProfile
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'preferredOs', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'preferredOs', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid == request.auth.uid && data.uid == userId &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.preferredOs in ['windows_11_x64', 'macos_arm64', 'macos_x64', 'linux_x86_64', 'linux_arm64'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: SystemConfig
+    function isValidSystemConfig(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'kind', 'targetOs', 'summary',
+          'clients', 'envLines', 'scriptContent', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'kind', 'targetOs', 'summary',
+          'clients', 'envLines', 'scriptContent', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.kind in ['win11_offline', 'installer', 'setup', 'engine'] &&
+        data.targetOs in ['windows_11_x64', 'macos_arm64', 'macos_x64', 'linux_x86_64', 'linux_arm64', 'cross_platform'] &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 500 &&
+        isValidStringList(data.clients, 42) &&
+        isValidStringList(data.envLines, 30) &&
+        data.scriptContent is string && data.scriptContent.size() >= 1 && data.scriptContent.size() <= 24000 &&
+        data.status in ['draft', 'verified', 'archived'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Validation Blueprint: DiagnosticRunbook
+    function isValidDiagnosticRunbook(data, userId) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'category', 'querySummary',
+          'analysisMarkdown', 'sourceUrls', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'category', 'querySummary',
+          'analysisMarkdown', 'sourceUrls', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == request.auth.uid && data.ownerId == userId &&
+        isValidId(data.ownerId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.category in ['doctor', 'grounding'] &&
+        data.querySummary is string && data.querySummary.size() >= 1 && data.querySummary.size() <= 1000 &&
+        data.analysisMarkdown is string && data.analysisMarkdown.size() >= 1 && data.analysisMarkdown.size() <= 32000 &&
+        isValidStringList(data.sourceUrls, 20) &&
+        data.status in ['open', 'resolved'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // Collection: /users/{userId}
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredOs', 'updatedAt'])
+        );
+
+      allow delete: if false;
+
+      // Subcollection: /users/{userId}/configs/{configId}
+      match /configs/{configId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(configId) &&
+          existing().ownerId == request.auth.uid &&
+          hasValidParentUser(userId);
+
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(configId) &&
+          isValidSystemConfig(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentUser(userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(configId) &&
+          isValidSystemConfig(incoming(), userId) &&
+          existing().ownerId == request.auth.uid &&
+          existing().status != 'archived' &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          hasValidParentUser(userId) &&
+          (
+            // Action: Edit Configuration Content
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'clients', 'envLines', 'scriptContent', 'updatedAt']) ||
+            // Action: Update Status (verify or archive)
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(configId) &&
+          existing().ownerId == request.auth.uid &&
+          hasValidParentUser(userId);
+      }
+
+      // Subcollection: /users/{userId}/runbooks/{runbookId}
+      match /runbooks/{runbookId} {
+        allow get: if isOwner(userId) && isValidId(userId) && isValidId(runbookId) &&
+          existing().ownerId == request.auth.uid &&
+          hasValidParentUser(userId);
+
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(runbookId) &&
+          isValidDiagnosticRunbook(incoming(), userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasValidParentUser(userId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(runbookId) &&
+          isValidDiagnosticRunbook(incoming(), userId) &&
+          existing().ownerId == request.auth.uid &&
+          existing().status != 'resolved' &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          hasValidParentUser(userId) &&
+          (
+            // Action: Mark Resolved
+            (incoming().status == 'resolved' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            // Action: Update Title or Notes
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'analysisMarkdown', 'updatedAt'])
+          );
+
+        allow delete: if isOwner(userId) &&
+          isValidId(userId) &&
+          isValidId(runbookId) &&
+          existing().ownerId == request.auth.uid &&
+          hasValidParentUser(userId);
+      }
+    }
+  }
+}

@@ -1,6 +1,8 @@
 {
-  "name": "",
-  "description": "",
+  "name": "REA Offline & Cross-Platform Workbench",
+  "description": "Standalone Windows 11 offline REA system builder, cross-platform dependency & setup installer generator, Ghidra/Hopper configurator, and AI readiness doctor.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

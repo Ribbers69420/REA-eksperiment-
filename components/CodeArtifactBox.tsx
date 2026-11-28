@@ -1,0 +1,83 @@
+'use client';
+
+import React, { useState } from 'react';
+import { Check, Copy, Download } from 'lucide-react';
+
+interface CodeArtifactBoxProps {
+  filename: string;
+  languageLabel: string;
+  code: string;
+  maxHeightClass?: string;
+}
+
+export function CodeArtifactBox({
+  filename,
+  languageLabel,
+  code,
+  maxHeightClass = 'max-h-[460px]',
+}: CodeArtifactBoxProps) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  const handleDownload = () => {
+    const blob = new Blob([code], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const lineCount = code.split('\n').length;
+
+  return (
+    <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+      <div className="flex items-center justify-between gap-4 px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+        <div className="flex items-center gap-2 text-xs text-slate-600 min-w-0">
+          <span className="font-mono font-medium text-slate-900 truncate">{filename}</span>
+          <span aria-hidden="true">·</span>
+          <span className="whitespace-nowrap shrink-0">{languageLabel}</span>
+          <span aria-hidden="true">·</span>
+          <span className="font-mono tabular-nums whitespace-nowrap shrink-0">
+            {lineCount} lines
+          </span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleCopy}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? 'Copied' : 'Copy'}
+          </button>
+          <button
+            type="button"
+            onClick={handleDownload}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Download
+          </button>
+        </div>
+      </div>
+      <pre
+        className={`p-4 text-xs leading-relaxed font-mono text-slate-800 bg-slate-50/50 overflow-auto ${maxHeightClass}`}
+      >
+        <code>{code}</code>
+      </pre>
+    </div>
+  );
+}

@@ -1,0 +1,183 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private owner profile synchronized on Firebase Auth sign-in.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "preferredOs": {
+          "type": "string",
+          "enum": ["windows_11_x64", "macos_arm64", "macos_x64", "linux_x86_64", "linux_arm64"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "preferredOs", "createdAt", "updatedAt"]
+    },
+    "SystemConfig": {
+      "title": "SystemConfig",
+      "description": "Saved REA setup plan, Windows 11 offline system profile, engine configuration, or cross-platform installer preset.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["win11_offline", "installer", "setup", "engine"]
+        },
+        "targetOs": {
+          "type": "string",
+          "enum": ["windows_11_x64", "macos_arm64", "macos_x64", "linux_x86_64", "linux_arm64", "cross_platform"]
+        },
+        "summary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "clients": {
+          "type": "array",
+          "description": "Bounded list of selected agent client IDs (max 42)."
+        },
+        "envLines": {
+          "type": "array",
+          "description": "Bounded list of environment export lines (max 30)."
+        },
+        "scriptContent": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["draft", "verified", "archived"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "kind",
+        "targetOs",
+        "summary",
+        "clients",
+        "envLines",
+        "scriptContent",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DiagnosticRunbook": {
+      "title": "DiagnosticRunbook",
+      "description": "Saved REA doctor troubleshooting report or Google Search grounded release briefing.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "enum": ["doctor", "grounding"]
+        },
+        "querySummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "analysisMarkdown": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32000
+        },
+        "sourceUrls": {
+          "type": "array",
+          "description": "Bounded list of grounded citation URLs (max 20)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "resolved"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "category",
+        "querySummary",
+        "analysisMarkdown",
+        "sourceUrls",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user workspace root document; strictly restricted to the owning verified user."
+    },
+    "/users/{userId}/configs/{configId}": {
+      "schema": {
+        "$ref": "#/entities/SystemConfig"
+      },
+      "description": "User-owned saved REA setup plans, Windows 11 offline system profiles, engine configs, and installer scripts."
+    },
+    "/users/{userId}/runbooks/{runbookId}": {
+      "schema": {
+        "$ref": "#/entities/DiagnosticRunbook"
+      },
+      "description": "User-owned saved readiness doctor analyses and grounded research briefings."
+    }
+  }
+}
