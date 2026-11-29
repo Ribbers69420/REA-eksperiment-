@@ -74,6 +74,25 @@ export function getWorkbenchEnvConfigSnapshot(): WorkbenchEnvConfig {
   }
 }
 
+/**
+ * Reads the raw persisted config object from localStorage without silent normalization,
+ * returning null when no client-side config exists yet so server-persisted values can hydrate.
+ */
+export function getRawWorkbenchEnvConfigInput(): PersistedEnvConfigInput | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return null;
+    }
+    return parsed as PersistedEnvConfigInput;
+  } catch {
+    return { ghidraHeadlessMaxMem: '__corrupt_storage__' };
+  }
+}
+
 export function getServerWorkbenchEnvConfigSnapshot(): WorkbenchEnvConfig {
   return DEFAULT_ENV_CONFIG;
 }

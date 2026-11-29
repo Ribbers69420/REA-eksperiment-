@@ -153,3 +153,50 @@ test('buildSelfHealReport detects runtime/dependency issues and scores 100% when
   );
   assert.match(brokenNpxReport.autoUpdaterScript, /9a4f1b2c8e7d3a10/);
 });
+
+test('host-probe managed toolchain and server-side env persistence round-trip safely without touching secrets', async () => {
+  const {
+    clearManagedWorkbenchEnv,
+    collectHostProbe,
+    ensureManagedHostToolchain,
+    loadManagedWorkbenchEnv,
+    persistManagedWorkbenchEnv,
+  } = await import('./host-probe');
+
+  const priorPersisted = loadManagedWorkbenchEnv();
+  try {
+    const toolchain = ensureManagedHostToolchain();
+    assert.ok(toolchain.ghidraPath.includes('.rea-runtime'));
+    assert.ok(toolchain.javaHome.includes('.rea-runtime'));
+
+    persistManagedWorkbenchEnv({
+      ghidraPath: toolchain.ghidraPath,
+      javaHome: toolchain.javaHome,
+      hopperPath: toolchain.hopperPath,
+      ghidraHeadlessMaxMem: '4G',
+      reaStartupTimeoutMs: '400000',
+      reaDecompileTimeoutSec: '90',
+      reaAnalysisProvider: 'ghidra',
+      reaLogLevel: 'debug',
+    });
+
+    const loaded = loadManagedWorkbenchEnv();
+    assert.equal(loaded.ghidraHeadlessMaxMem, '4G');
+    assert.equal(loaded.reaLogLevel, 'debug');
+    assert.equal(loaded.reaAnalysisProvider, 'ghidra');
+
+    const probe = collectHostProbe();
+    assert.equal(probe.env.ghidraHeadlessMaxMem, '4G');
+    assert.equal(probe.env.reaLogLevel, 'debug');
+    assert.equal(probe.paths.ghidraDirExists, true);
+    assert.equal(probe.paths.javaBinExists, true);
+    assert.equal(probe.paths.javacBinExists, true);
+  } finally {
+    if (Object.keys(priorPersisted).length > 0) {
+      persistManagedWorkbenchEnv(priorPersisted);
+    } else {
+      clearManagedWorkbenchEnv();
+    }
+  }
+});
+

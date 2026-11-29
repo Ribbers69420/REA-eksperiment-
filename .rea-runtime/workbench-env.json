@@ -1,0 +1,10 @@
+{
+  "ghidraPath": "/app/applet/.rea-runtime/ghidra_12.2.1_PUBLIC",
+  "javaHome": "/app/applet/.rea-runtime/jdk-25",
+  "hopperPath": "/app/applet/.rea-runtime/hopper-v4/bin/Hopper",
+  "ghidraHeadlessMaxMem": "2G",
+  "reaStartupTimeoutMs": "330000",
+  "reaDecompileTimeoutSec": "60",
+  "reaAnalysisProvider": "auto",
+  "reaLogLevel": "info"
+}

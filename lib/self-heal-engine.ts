@@ -95,6 +95,8 @@ export interface SelfHealReport {
   normalizedEnvConfig: NormalizedEnvConfig;
   autoUpdaterScript: string;
   executionLog: string;
+  readinessReport?: ReadinessReport;
+  repairsApplied?: string[];
 }
 
 const VALID_PROVIDERS = new Set(['auto', 'ghidra', 'hopper', 'static']);

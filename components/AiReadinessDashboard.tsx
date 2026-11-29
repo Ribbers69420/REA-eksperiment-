@@ -25,15 +25,18 @@ import { generateCrossPlatformInstallers } from '@/lib/installer-generator';
 import { REA_LATEST_PIN } from '@/lib/rea-catalog';
 import {
   formatWorkbenchEnvExports,
+  getRawWorkbenchEnvConfigInput,
   getWorkbenchEnvConfigSnapshot,
+  resetWorkbenchEnvConfig,
   saveWorkbenchEnvConfig,
   useWorkbenchEnvConfig,
 } from '@/lib/workbench-env-store';
+import { updateWin11BuilderState } from '@/lib/win11-local-store';
 import type { NormalizedEnvConfig } from '@/lib/self-heal-engine';
 import { appendWorkbenchActivity } from '@/lib/workbench-activity-store';
 import type { SelfHealReport } from '@/lib/self-heal-engine';
 import { ReadinessTopology3D } from './ReadinessTopology3D';
-import { SelfHealPanel } from './SelfHealPanel';
+import { AutonomousMaintenanceStatus, SelfHealPanel } from './SelfHealPanel';
 import { CodeArtifactBox } from './CodeArtifactBox';
 
 function StatusBadge({ status }: { status: ReadinessStatus }) {
@@ -71,6 +74,9 @@ function StatusBadge({ status }: { status: ReadinessStatus }) {
 export function AiReadinessDashboard({
   initialReport = null,
   initialSelfHealReport = null,
+  maintenanceStatus,
+  onToggleAutoMaintain,
+  onRunMaintenanceNow,
   onReportUpdated,
   onSelfHealUpdated,
   onOpenSetupWizard,
@@ -79,6 +85,9 @@ export function AiReadinessDashboard({
 }: {
   initialReport?: ReadinessReport | null;
   initialSelfHealReport?: SelfHealReport | null;
+  maintenanceStatus?: AutonomousMaintenanceStatus;
+  onToggleAutoMaintain?: () => void;
+  onRunMaintenanceNow?: () => void;
   onReportUpdated?: (report: ReadinessReport) => void;
   onSelfHealUpdated?: (report: SelfHealReport) => void;
   onOpenSetupWizard?: () => void;
@@ -86,10 +95,18 @@ export function AiReadinessDashboard({
   onToast: (msg: string) => void;
 }) {
   const persistedEnv = useWorkbenchEnvConfig();
-  const [report, setReport] = useState<ReadinessReport | null>(initialReport);
-  const [loading, setLoading] = useState(!initialReport);
+  const [localReport, setLocalReport] = useState<ReadinessReport | null>(null);
   const [runningValidation, setRunningValidation] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const report =
+    localReport && initialReport
+      ? localReport.timestamp >= initialReport.timestamp
+        ? localReport
+        : initialReport
+      : localReport ?? initialReport;
+
+  const loading = !report;
 
   // Local edits fall back to persisted Setup Wizard configuration (zero effect sync needed)
   const [draftPaths, setDraftPaths] = useState<{
@@ -128,7 +145,7 @@ export function AiReadinessDashboard({
   const [showEnvExporter, setShowEnvExporter] = useState(false);
   const [envExportFormat, setEnvExportFormat] = useState<'dotenv' | 'powershell' | 'posix' | 'mcpJson'>('dotenv');
   const onReportUpdatedRef = React.useRef(onReportUpdated);
-  const hasInitialReportRef = React.useRef(Boolean(initialReport));
+  const managedExternally = Boolean(maintenanceStatus);
 
   const envExportBundle = useMemo(
     () =>
@@ -171,17 +188,15 @@ export function AiReadinessDashboard({
     onReportUpdatedRef.current = onReportUpdated;
   }, [onReportUpdated]);
 
-  // Initial server-side readiness probe honoring persisted Setup Wizard config (skipped when cached)
+  // Fallback probe only when rendered standalone without WorkbenchShell's autonomous guardian
   useEffect(() => {
-    if (hasInitialReportRef.current) return;
+    if (managedExternally || initialReport) return;
     let cancelled = false;
+    const rawSaved = getRawWorkbenchEnvConfigInput();
     const initEnv = getWorkbenchEnvConfigSnapshot();
-    const hasSavedConfig = Boolean(
-      initEnv.ghidraPath || initEnv.javaHome || initEnv.hopperPath || initEnv.savedAt
-    );
     const started = performance.now();
 
-    const req = hasSavedConfig
+    const req = rawSaved
       ? fetch('/api/readiness', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -205,7 +220,7 @@ export function AiReadinessDashboard({
       })
       .then((data) => {
         if (cancelled) return;
-        setReport(data);
+        setLocalReport(data);
         onReportUpdatedRef.current?.(data);
         appendWorkbenchActivity({
           category: 'validation',
@@ -227,65 +242,110 @@ export function AiReadinessDashboard({
           })),
           output: data.validationTranscript,
         });
-        setLoading(false);
       })
       .catch((err) => {
         if (cancelled) return;
         setError(err instanceof Error ? err.message : 'Readiness probe failed.');
-        setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [managedExternally, initialReport]);
 
   const handleRunValidation = async (overrides?: {
-    ghidraPath: string;
-    javaHome: string;
-    hopperPath: string;
+    ghidraPath?: string;
+    javaHome?: string;
+    hopperPath?: string;
     ghidraHeadlessMaxMem?: string;
     reaStartupTimeoutMs?: string;
     reaDecompileTimeoutSec?: string;
     reaAnalysisProvider?: NormalizedEnvConfig['reaAnalysisProvider'];
     reaLogLevel?: NormalizedEnvConfig['reaLogLevel'];
+    resetDefaults?: boolean;
   }) => {
     setError(null);
     setRunningValidation(true);
     const started = performance.now();
     try {
-      const targetConfig = {
-        ghidraPath: overrides?.ghidraPath ?? ghidraPath,
-        javaHome: overrides?.javaHome ?? javaHome,
-        hopperPath: overrides?.hopperPath ?? hopperPath,
-        ghidraHeadlessMaxMem: overrides?.ghidraHeadlessMaxMem ?? ghidraHeadlessMaxMem,
-        reaStartupTimeoutMs: overrides?.reaStartupTimeoutMs ?? reaStartupTimeoutMs,
-        reaDecompileTimeoutSec: overrides?.reaDecompileTimeoutSec ?? reaDecompileTimeoutSec,
-        reaAnalysisProvider: overrides?.reaAnalysisProvider ?? reaAnalysisProvider,
-        reaLogLevel: overrides?.reaLogLevel ?? reaLogLevel,
-      };
-      const saved = saveWorkbenchEnvConfig(targetConfig);
-      const res = await fetch('/api/readiness', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ghidraPath: saved.ghidraPath,
-          javaHome: saved.javaHome,
-          hopperPath: saved.hopperPath,
-          ghidraHeadlessMaxMem: saved.ghidraHeadlessMaxMem,
-          reaStartupTimeoutMs: saved.reaStartupTimeoutMs,
-          reaDecompileTimeoutSec: saved.reaDecompileTimeoutSec,
-          reaAnalysisProvider: saved.reaAnalysisProvider,
-          reaLogLevel: saved.reaLogLevel,
-        }),
-      });
+      let res: Response;
+      if (overrides?.resetDefaults) {
+        resetWorkbenchEnvConfig();
+        setDraftPaths({});
+        res = await fetch('/api/readiness', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ resetDefaults: true }),
+        });
+      } else {
+        const targetConfig = {
+          ghidraPath: overrides?.ghidraPath ?? ghidraPath,
+          javaHome: overrides?.javaHome ?? javaHome,
+          hopperPath: overrides?.hopperPath ?? hopperPath,
+          ghidraHeadlessMaxMem: overrides?.ghidraHeadlessMaxMem ?? ghidraHeadlessMaxMem,
+          reaStartupTimeoutMs: overrides?.reaStartupTimeoutMs ?? reaStartupTimeoutMs,
+          reaDecompileTimeoutSec: overrides?.reaDecompileTimeoutSec ?? reaDecompileTimeoutSec,
+          reaAnalysisProvider: overrides?.reaAnalysisProvider ?? reaAnalysisProvider,
+          reaLogLevel: overrides?.reaLogLevel ?? reaLogLevel,
+        };
+        const saved = saveWorkbenchEnvConfig(targetConfig);
+        updateWin11BuilderState({
+          ...(saved.ghidraPath ? { ghidraDir: saved.ghidraPath } : {}),
+          ...(saved.javaHome ? { javaHome: saved.javaHome } : {}),
+          maxMem: saved.ghidraHeadlessMaxMem,
+          startupTimeout: saved.reaStartupTimeoutMs,
+          decompileTimeout: saved.reaDecompileTimeoutSec,
+        });
+        res = await fetch('/api/readiness', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ghidraPath: saved.ghidraPath,
+            javaHome: saved.javaHome,
+            hopperPath: saved.hopperPath,
+            ghidraHeadlessMaxMem: saved.ghidraHeadlessMaxMem,
+            reaStartupTimeoutMs: saved.reaStartupTimeoutMs,
+            reaDecompileTimeoutSec: saved.reaDecompileTimeoutSec,
+            reaAnalysisProvider: saved.reaAnalysisProvider,
+            reaLogLevel: saved.reaLogLevel,
+          }),
+        });
+      }
+
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data?.error || 'Cross-platform validation failed.');
       }
       const durationMs = Math.round(performance.now() - started);
       const nextReport = data as ReadinessReport;
-      setReport(nextReport);
+      setDraftPaths({});
+      setLocalReport(nextReport);
       onReportUpdated?.(nextReport);
+
+      if (overrides?.resetDefaults) {
+        const gh = nextReport.toolChecks.find((t) => t.id === 'ghidra')?.detectedPath || '';
+        const jh = nextReport.toolChecks.find((t) => t.id === 'jdk')?.detectedPath || '';
+        const hp = nextReport.toolChecks.find((t) => t.id === 'hopper')?.detectedPath || '';
+        updateWin11BuilderState({
+          ...(gh ? { ghidraDir: gh } : {}),
+          ...(jh ? { javaHome: jh } : {}),
+          maxMem: '2G',
+          startupTimeout: '330000',
+          decompileTimeout: '60',
+        });
+        if (gh || jh || hp) {
+          saveWorkbenchEnvConfig({
+            ghidraPath: gh,
+            javaHome: jh,
+            hopperPath: hp,
+            ghidraHeadlessMaxMem: '2G',
+            reaStartupTimeoutMs: '330000',
+            reaDecompileTimeoutSec: '60',
+            reaAnalysisProvider: 'auto',
+            reaLogLevel: 'info',
+          });
+        }
+      }
+
       appendWorkbenchActivity({
         category: 'validation',
         outcome:
@@ -294,7 +354,9 @@ export function AiReadinessDashboard({
             : nextReport.overallStatus === 'warning'
             ? 'warning'
             : 'failed',
-        title: 'Cross-Platform Setup Validation Script Run',
+        title: overrides?.resetDefaults
+          ? 'Re-probed Managed Default Environment'
+          : 'Cross-Platform Setup Validation Script Run',
         summary: nextReport.summaryText,
         durationMs,
         hostLabel: `${nextReport.platform}/${nextReport.arch}`,
@@ -482,26 +544,7 @@ export function AiReadinessDashboard({
                 <button
                   type="button"
                   onClick={() => {
-                    setDraftPaths({
-                      ghidraPath: '',
-                      javaHome: '',
-                      hopperPath: '',
-                      ghidraHeadlessMaxMem: '2G',
-                      reaStartupTimeoutMs: '330000',
-                      reaDecompileTimeoutSec: '60',
-                      reaAnalysisProvider: 'auto',
-                      reaLogLevel: 'info',
-                    });
-                    handleRunValidation({
-                      ghidraPath: '',
-                      javaHome: '',
-                      hopperPath: '',
-                      ghidraHeadlessMaxMem: '2G',
-                      reaStartupTimeoutMs: '330000',
-                      reaDecompileTimeoutSec: '60',
-                      reaAnalysisProvider: 'auto',
-                      reaLogLevel: 'info',
-                    });
+                    void handleRunValidation({ resetDefaults: true });
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
                 >
@@ -583,11 +626,12 @@ export function AiReadinessDashboard({
             </div>
 
             {/* Runtime Tuning Environment Variables */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+              <div className="min-w-0">
                 <label
                   htmlFor="readiness-max-mem"
-                  className="block text-xs font-medium text-slate-700 mb-1"
+                  title="GHIDRA_HEADLESS_MAXMEM"
+                  className="block text-xs font-medium text-slate-700 mb-1 truncate"
                 >
                   GHIDRA_HEADLESS_MAXMEM
                 </label>
@@ -605,10 +649,11 @@ export function AiReadinessDashboard({
                   className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label
                   htmlFor="readiness-startup-timeout"
-                  className="block text-xs font-medium text-slate-700 mb-1"
+                  title="REA_GHIDRA_STARTUP_TIMEOUT_MS"
+                  className="block text-xs font-medium text-slate-700 mb-1 truncate"
                 >
                   REA_GHIDRA_STARTUP_TIMEOUT_MS
                 </label>
@@ -626,10 +671,11 @@ export function AiReadinessDashboard({
                   className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label
                   htmlFor="readiness-decompile-timeout"
-                  className="block text-xs font-medium text-slate-700 mb-1"
+                  title="REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS"
+                  className="block text-xs font-medium text-slate-700 mb-1 truncate"
                 >
                   REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS
                 </label>
@@ -647,10 +693,11 @@ export function AiReadinessDashboard({
                   className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
                 />
               </div>
-              <div>
+              <div className="min-w-0">
                 <label
                   htmlFor="readiness-provider"
-                  className="block text-xs font-medium text-slate-700 mb-1"
+                  title="REA_ANALYSIS_PROVIDER"
+                  className="block text-xs font-medium text-slate-700 mb-1 truncate"
                 >
                   REA_ANALYSIS_PROVIDER
                 </label>
@@ -671,10 +718,11 @@ export function AiReadinessDashboard({
                   <option value="static">static (engine-free)</option>
                 </select>
               </div>
-              <div>
+              <div className="min-w-0">
                 <label
                   htmlFor="readiness-log-level"
-                  className="block text-xs font-medium text-slate-700 mb-1"
+                  title="REA_LOG_LEVEL"
+                  className="block text-xs font-medium text-slate-700 mb-1 truncate"
                 >
                   REA_LOG_LEVEL
                 </label>
@@ -917,14 +965,27 @@ export function AiReadinessDashboard({
           {/* Self-Heal Engine & Dependency Auto-Updater */}
           <SelfHealPanel
             initialReport={initialSelfHealReport}
+            maintenanceStatus={maintenanceStatus}
+            onToggleAutoMaintain={onToggleAutoMaintain}
+            onRunMaintenanceNow={onRunMaintenanceNow}
             onReportUpdated={onSelfHealUpdated}
-            onConfigAutoCorrected={() => {
+            onReadinessUpdated={(nextReadiness) => {
+              setLocalReport(nextReadiness);
+              onReportUpdated?.(nextReadiness);
+            }}
+            onConfigAutoCorrected={(skipReprobe) => {
               setDraftPaths({});
+              if (skipReprobe) return;
               const latest = getWorkbenchEnvConfigSnapshot();
               void handleRunValidation({
                 ghidraPath: latest.ghidraPath,
                 javaHome: latest.javaHome,
                 hopperPath: latest.hopperPath,
+                ghidraHeadlessMaxMem: latest.ghidraHeadlessMaxMem,
+                reaStartupTimeoutMs: latest.reaStartupTimeoutMs,
+                reaDecompileTimeoutSec: latest.reaDecompileTimeoutSec,
+                reaAnalysisProvider: latest.reaAnalysisProvider,
+                reaLogLevel: latest.reaLogLevel,
               });
             }}
             onToast={onToast}

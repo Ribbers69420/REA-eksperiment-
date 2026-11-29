@@ -44,22 +44,23 @@ export function Win11OfflineBuilder({
   const [systemName, setSystemName] = useState('WinREA');
   const [installRoot, setInstallRoot] = useState('C:\\WinREA');
   const [nodeExePath, setNodeExePath] = useState('C:\\Program Files\\nodejs\\node.exe');
-  const [ghidraInstallDir, setGhidraInstallDir] = useState(
-    workbenchEnv.ghidraPath || 'C:\\tools\\ghidra_12.2_PUBLIC'
-  );
-  const [javaHome, setJavaHome] = useState(
-    workbenchEnv.javaHome || 'C:\\Program Files\\Java\\jdk-25'
-  );
+  const [envDraft, setEnvDraft] = useState<{
+    ghidraInstallDir?: string;
+    javaHome?: string;
+    ghidraMaxMem?: string;
+    ghidraStartupTimeoutMs?: string;
+    ghidraDecompileTimeoutSec?: string;
+  }>({});
+  const ghidraInstallDir =
+    envDraft.ghidraInstallDir ?? (workbenchEnv.ghidraPath || 'C:\\tools\\ghidra_12.2_PUBLIC');
+  const javaHome =
+    envDraft.javaHome ?? (workbenchEnv.javaHome || 'C:\\Program Files\\Java\\jdk-25');
   const [aiPlatform, setAiPlatform] = useState<OfflineAiPlatformId>('llama_cpp');
-  const [ghidraMaxMem, setGhidraMaxMem] = useState(
-    workbenchEnv.ghidraHeadlessMaxMem || '2G'
-  );
-  const [ghidraStartupTimeoutMs, setGhidraStartupTimeoutMs] = useState(
-    workbenchEnv.reaStartupTimeoutMs || '330000'
-  );
-  const [ghidraDecompileTimeoutSec, setGhidraDecompileTimeoutSec] = useState(
-    workbenchEnv.reaDecompileTimeoutSec || '60'
-  );
+  const ghidraMaxMem = envDraft.ghidraMaxMem ?? (workbenchEnv.ghidraHeadlessMaxMem || '2G');
+  const ghidraStartupTimeoutMs =
+    envDraft.ghidraStartupTimeoutMs ?? (workbenchEnv.reaStartupTimeoutMs || '330000');
+  const ghidraDecompileTimeoutSec =
+    envDraft.ghidraDecompileTimeoutSec ?? (workbenchEnv.reaDecompileTimeoutSec || '60');
   const [enableStaticJs, setEnableStaticJs] = useState(true);
   const [enableRaw6502, setEnableRaw6502] = useState(true);
   const [enableDosMz, setEnableDosMz] = useState(true);
@@ -77,6 +78,7 @@ export function Win11OfflineBuilder({
       reaStartupTimeoutMs: ghidraStartupTimeoutMs,
       reaDecompileTimeoutSec: ghidraDecompileTimeoutSec,
     });
+    setEnvDraft({});
     onSavedToast('Synced WinREA Offline System environment variables with Active Workbench Env.');
   };
 
@@ -319,7 +321,9 @@ export function Win11OfflineBuilder({
                 id="winrea-ghidra"
                 type="text"
                 value={ghidraInstallDir}
-                onChange={(e) => setGhidraInstallDir(e.target.value)}
+                onChange={(e) =>
+                  setEnvDraft((prev) => ({ ...prev, ghidraInstallDir: e.target.value }))
+                }
                 className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
@@ -331,7 +335,9 @@ export function Win11OfflineBuilder({
                 id="winrea-java"
                 type="text"
                 value={javaHome}
-                onChange={(e) => setJavaHome(e.target.value)}
+                onChange={(e) =>
+                  setEnvDraft((prev) => ({ ...prev, javaHome: e.target.value }))
+                }
                 className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
@@ -346,7 +352,9 @@ export function Win11OfflineBuilder({
                 id="winrea-mem"
                 type="text"
                 value={ghidraMaxMem}
-                onChange={(e) => setGhidraMaxMem(e.target.value)}
+                onChange={(e) =>
+                  setEnvDraft((prev) => ({ ...prev, ghidraMaxMem: e.target.value }))
+                }
                 className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
@@ -358,7 +366,9 @@ export function Win11OfflineBuilder({
                 id="winrea-startup"
                 type="text"
                 value={ghidraStartupTimeoutMs}
-                onChange={(e) => setGhidraStartupTimeoutMs(e.target.value)}
+                onChange={(e) =>
+                  setEnvDraft((prev) => ({ ...prev, ghidraStartupTimeoutMs: e.target.value }))
+                }
                 className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
@@ -370,7 +380,9 @@ export function Win11OfflineBuilder({
                 id="winrea-decompile"
                 type="text"
                 value={ghidraDecompileTimeoutSec}
-                onChange={(e) => setGhidraDecompileTimeoutSec(e.target.value)}
+                onChange={(e) =>
+                  setEnvDraft((prev) => ({ ...prev, ghidraDecompileTimeoutSec: e.target.value }))
+                }
                 className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>

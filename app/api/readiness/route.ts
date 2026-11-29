@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { buildReadinessReport } from '@/lib/readiness-engine';
 import {
+  clearManagedWorkbenchEnv,
   collectHostProbe,
+  persistManagedWorkbenchEnv,
   sanitizePathInput,
   type ProbeOverrides,
 } from '@/lib/host-probe';
@@ -18,6 +20,10 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
+    if (body?.resetDefaults === true) {
+      clearManagedWorkbenchEnv();
+    }
+
     const overrides: ProbeOverrides = {
       ghidraPath: sanitizePathInput(body?.ghidraPath),
       javaHome: sanitizePathInput(body?.javaHome),
@@ -28,7 +34,22 @@ export async function POST(req: NextRequest) {
       reaAnalysisProvider: sanitizePathInput(body?.reaAnalysisProvider),
       reaLogLevel: sanitizePathInput(body?.reaLogLevel),
     };
+
     const snapshot = collectHostProbe(overrides);
+
+    if (body?.persist !== false) {
+      persistManagedWorkbenchEnv({
+        ghidraPath: snapshot.env.ghidraInstallDir,
+        javaHome: snapshot.env.javaHome,
+        hopperPath: snapshot.env.hopperPath,
+        ghidraHeadlessMaxMem: snapshot.env.ghidraHeadlessMaxMem,
+        reaStartupTimeoutMs: snapshot.env.reaStartupTimeoutMs,
+        reaDecompileTimeoutSec: snapshot.env.reaDecompileTimeoutSec,
+        reaAnalysisProvider: snapshot.env.reaAnalysisProvider,
+        reaLogLevel: snapshot.env.reaLogLevel,
+      });
+    }
+
     const report = buildReadinessReport(snapshot);
     return NextResponse.json(report, { status: 200 });
   } catch {

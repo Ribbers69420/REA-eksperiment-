@@ -7,54 +7,86 @@ import {
   FileCode2,
   Loader2,
   PackageCheck,
+  Pause,
+  Play,
   RefreshCw,
+  ShieldCheck,
   Wrench,
   XCircle,
 } from 'lucide-react';
+import type { ReadinessReport } from '@/lib/readiness-engine';
 import type { SelfHealAction, SelfHealReport } from '@/lib/self-heal-engine';
 import {
-  getWorkbenchEnvConfigSnapshot,
+  getRawWorkbenchEnvConfigInput,
   saveWorkbenchEnvConfig,
   useWorkbenchEnvConfig,
 } from '@/lib/workbench-env-store';
+import { updateWin11BuilderState } from '@/lib/win11-local-store';
 import { appendWorkbenchActivity } from '@/lib/workbench-activity-store';
 import { CodeArtifactBox } from './CodeArtifactBox';
 
+export interface AutonomousMaintenanceStatus {
+  enabled: boolean;
+  running: boolean;
+  cycleCount: number;
+  lastCheckedAt: string | null;
+  totalRepairs: number;
+  lastRepairNote: string | null;
+}
+
 export function SelfHealPanel({
   initialReport = null,
+  maintenanceStatus,
+  onToggleAutoMaintain,
+  onRunMaintenanceNow,
   onReportUpdated,
+  onReadinessUpdated,
   onConfigAutoCorrected,
   onToast,
 }: {
   initialReport?: SelfHealReport | null;
+  maintenanceStatus?: AutonomousMaintenanceStatus;
+  onToggleAutoMaintain?: () => void;
+  onRunMaintenanceNow?: () => void;
   onReportUpdated?: (report: SelfHealReport) => void;
-  onConfigAutoCorrected?: () => void;
+  onReadinessUpdated?: (report: ReadinessReport) => void;
+  onConfigAutoCorrected?: (skipReprobe?: boolean) => void;
   onToast: (msg: string) => void;
 }) {
   const envConfig = useWorkbenchEnvConfig();
-  const [report, setReport] = useState<SelfHealReport | null>(initialReport);
-  const [loading, setLoading] = useState(!initialReport);
+  const [localReport, setLocalReport] = useState<SelfHealReport | null>(null);
   const [runningAction, setRunningAction] = useState<SelfHealAction | null>(null);
   const [showUpdaterScript, setShowUpdaterScript] = useState(false);
   const [showDepList, setShowDepList] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const onReportUpdatedRef = React.useRef(onReportUpdated);
-  const hasInitialReportRef = React.useRef(Boolean(initialReport));
+  const onReadinessUpdatedRef = React.useRef(onReadinessUpdated);
+  const managedExternally = Boolean(maintenanceStatus);
+
+  const report =
+    localReport && initialReport
+      ? localReport.timestamp >= initialReport.timestamp
+        ? localReport
+        : initialReport
+      : localReport ?? initialReport;
+
+  const loading = !report;
 
   useEffect(() => {
     onReportUpdatedRef.current = onReportUpdated;
-  }, [onReportUpdated]);
+    onReadinessUpdatedRef.current = onReadinessUpdated;
+  }, [onReportUpdated, onReadinessUpdated]);
 
-  // Initial automated self-detection scan on mount using live persisted config (skipped when cached)
+  // Fallback standalone scan only when not driven by WorkbenchShell's autonomous guardian
   useEffect(() => {
-    if (hasInitialReportRef.current) return;
+    if (managedExternally || initialReport) return;
     let cancelled = false;
     fetch('/api/self-heal', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         action: 'scan',
-        envConfig: getWorkbenchEnvConfigSnapshot(),
+        envConfig: getRawWorkbenchEnvConfigInput() ?? {},
       }),
     })
       .then(async (res) => {
@@ -63,31 +95,33 @@ export function SelfHealPanel({
       })
       .then((data) => {
         if (cancelled) return;
-        setReport(data);
+        setLocalReport(data);
         onReportUpdatedRef.current?.(data);
-        setLoading(false);
+        if (data.readinessReport) {
+          onReadinessUpdatedRef.current?.(data.readinessReport);
+        }
       })
       .catch((err) => {
         if (cancelled) return;
         setError(err instanceof Error ? err.message : 'Self-heal probe failed.');
-        setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [managedExternally, initialReport]);
 
   const executeAction = async (action: SelfHealAction) => {
     setError(null);
     setRunningAction(action);
     const started = performance.now();
     try {
+      const rawEnv = getRawWorkbenchEnvConfigInput() ?? envConfig;
       const res = await fetch('/api/self-heal', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action,
-          envConfig,
+          envConfig: rawEnv,
         }),
       });
       const data = (await res.json()) as SelfHealReport & { error?: string };
@@ -95,13 +129,23 @@ export function SelfHealPanel({
         throw new Error(data.error || 'Self-heal action failed.');
       }
       const durationMs = Math.round(performance.now() - started);
-      setReport(data);
+      setLocalReport(data);
       onReportUpdatedRef.current?.(data);
+      if (data.readinessReport) {
+        onReadinessUpdatedRef.current?.(data.readinessReport);
+      }
 
-      // Apply normalized / resolved toolchain configuration back to local storage persistence when fixing
+      // Apply normalized / resolved toolchain configuration back to client persistence when fixing
       if (action === 'auto_fix_config' || action === 'auto_heal_all') {
-        saveWorkbenchEnvConfig(data.normalizedEnvConfig);
-        onConfigAutoCorrected?.();
+        const saved = saveWorkbenchEnvConfig(data.normalizedEnvConfig);
+        updateWin11BuilderState({
+          ...(saved.ghidraPath ? { ghidraDir: saved.ghidraPath } : {}),
+          ...(saved.javaHome ? { javaHome: saved.javaHome } : {}),
+          maxMem: saved.ghidraHeadlessMaxMem,
+          startupTimeout: saved.reaStartupTimeoutMs,
+          decompileTimeout: saved.reaDecompileTimeoutSec,
+        });
+        onConfigAutoCorrected?.(Boolean(data.readinessReport));
       }
 
       const category =
@@ -148,6 +192,14 @@ export function SelfHealPanel({
     }
   };
 
+  const formattedLastCheck = maintenanceStatus?.lastCheckedAt
+    ? new Date(maintenanceStatus.lastCheckedAt).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    : 'Initializing...';
+
   return (
     <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-slate-100">
@@ -155,12 +207,11 @@ export function SelfHealPanel({
           <div className="flex items-center gap-2">
             <Wrench className="w-4 h-4 text-blue-700 shrink-0" />
             <h2 className="text-sm font-semibold text-slate-900">
-              Self-Heal Engine &amp; Dependency Auto-Updater
+              Autonomous Self-Heal Engine &amp; Dependency Auto-Updater
             </h2>
           </div>
           <p className="text-xs text-slate-600">
-            Automatically detects runtime warnings, configuration anomalies, and missing packages,
-            applies safe repairs, and generates the host REA auto-updater script.
+            Continuously monitors environment variables, managed Ghidra/JDK/Hopper paths, workspace packages, and npm <span className="font-mono">_npx</span> caches—remediating issues automatically in real time.
           </p>
         </div>
 
@@ -204,6 +255,81 @@ export function SelfHealPanel({
           </button>
         </div>
       </div>
+
+      {/* Real-Time Autonomous Maintenance Guardian Banner */}
+      {maintenanceStatus && (
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 py-2.5 rounded-md border border-emerald-200/80 bg-emerald-50/50 text-xs">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-700">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  maintenanceStatus.enabled
+                    ? 'bg-emerald-600 animate-pulse'
+                    : 'bg-amber-500'
+                }`}
+              />
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              Real-Time Auto-Maintain:{' '}
+              <span className={maintenanceStatus.enabled ? 'text-emerald-800' : 'text-amber-800'}>
+                {maintenanceStatus.enabled ? 'Active (20s loop)' : 'Paused'}
+              </span>
+            </span>
+            <span className="text-slate-300" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-mono tabular-nums text-slate-700">
+              Cycle #{maintenanceStatus.cycleCount}
+            </span>
+            <span className="text-slate-300" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-mono tabular-nums text-slate-700">
+              Last Check: {formattedLastCheck}
+            </span>
+            <span className="text-slate-300" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-mono tabular-nums text-emerald-800">
+              {maintenanceStatus.totalRepairs} Auto-Repairs
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {onRunMaintenanceNow && (
+              <button
+                type="button"
+                onClick={onRunMaintenanceNow}
+                disabled={maintenanceStatus.running}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded transition-colors whitespace-nowrap"
+              >
+                <RefreshCw
+                  className={`w-3 h-3 ${maintenanceStatus.running ? 'animate-spin' : ''}`}
+                />
+                Verify Now
+              </button>
+            )}
+            {onToggleAutoMaintain && (
+              <button
+                type="button"
+                onClick={onToggleAutoMaintain}
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded transition-colors whitespace-nowrap"
+              >
+                {maintenanceStatus.enabled ? (
+                  <>
+                    <Pause className="w-3 h-3" />
+                    Pause
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3 h-3" />
+                    Resume
+                  </>
+                )}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       {error && (
         <div

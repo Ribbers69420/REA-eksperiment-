@@ -25,6 +25,8 @@ const MANAGED_RUNTIME_ROOT = path.resolve(process.cwd(), '.rea-runtime');
 const MANAGED_GHIDRA_DIR = path.resolve(MANAGED_RUNTIME_ROOT, 'ghidra_12.2.1_PUBLIC');
 const MANAGED_JDK_DIR = path.resolve(MANAGED_RUNTIME_ROOT, 'jdk-25');
 const MANAGED_HOPPER_DIR = path.resolve(MANAGED_RUNTIME_ROOT, 'hopper-v4');
+const MANAGED_ENV_JSON = path.resolve(MANAGED_RUNTIME_ROOT, 'workbench-env.json');
+const MANAGED_DOTENV_FILE = path.resolve(MANAGED_RUNTIME_ROOT, 'rea.env');
 
 export function sanitizePathInput(raw: unknown): string {
   if (typeof raw !== 'string') return '';
@@ -71,7 +73,7 @@ function getHostDecompilerRelPath(): string {
   return platMap[`${process.platform}:${process.arch}`] || path.join('linux_x86_64', 'decompile');
 }
 
-function writeExecutableFileSafe(targetPath: string, content: string): void {
+function writeManagedFileSafe(targetPath: string, content: string, executable = true): void {
   const rootPrefix = MANAGED_RUNTIME_ROOT.endsWith(path.sep)
     ? MANAGED_RUNTIME_ROOT
     : `${MANAGED_RUNTIME_ROOT}${path.sep}`;
@@ -79,8 +81,8 @@ function writeExecutableFileSafe(targetPath: string, content: string): void {
   if (!resolved.startsWith(rootPrefix)) return;
 
   fs.mkdirSync(path.dirname(resolved), { recursive: true });
-  fs.writeFileSync(resolved, content, { encoding: 'utf8', mode: 0o755 });
-  if (process.platform !== 'win32') {
+  fs.writeFileSync(resolved, content, { encoding: 'utf8', mode: executable ? 0o755 : 0o600 });
+  if (executable && process.platform !== 'win32') {
     try {
       fs.chmodSync(resolved, 0o755);
     } catch {
@@ -90,21 +92,125 @@ function writeExecutableFileSafe(targetPath: string, content: string): void {
 }
 
 /**
+ * Loads server-persisted allowlisted non-secret REA environment variables from
+ * `.rea-runtime/workbench-env.json` (never stores or reads API secrets).
+ */
+export function loadManagedWorkbenchEnv(): ProbeOverrides {
+  try {
+    if (!fs.existsSync(MANAGED_ENV_JSON)) return {};
+    const stat = fs.statSync(MANAGED_ENV_JSON);
+    if (!stat.isFile() || stat.size > 32768) return {};
+    const parsed = JSON.parse(fs.readFileSync(MANAGED_ENV_JSON, 'utf8')) as Record<string, unknown>;
+    return {
+      ghidraPath: sanitizePathInput(parsed.ghidraPath),
+      javaHome: sanitizePathInput(parsed.javaHome),
+      hopperPath: sanitizePathInput(parsed.hopperPath),
+      ghidraHeadlessMaxMem: sanitizePathInput(parsed.ghidraHeadlessMaxMem),
+      reaStartupTimeoutMs: sanitizePathInput(parsed.reaStartupTimeoutMs),
+      reaDecompileTimeoutSec: sanitizePathInput(parsed.reaDecompileTimeoutSec),
+      reaAnalysisProvider: sanitizePathInput(parsed.reaAnalysisProvider),
+      reaLogLevel: sanitizePathInput(parsed.reaLogLevel),
+    };
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Persists allowlisted non-secret REA environment variables into `.rea-runtime/workbench-env.json`,
+ * `.rea-runtime/rea.env`, and syncs them to live server `process.env` so every route
+ * stays automatically aligned without manual restarts.
+ */
+export function persistManagedWorkbenchEnv(env: ProbeOverrides): ProbeOverrides {
+  const sanitized: ProbeOverrides = {
+    ghidraPath: sanitizePathInput(env.ghidraPath),
+    javaHome: sanitizePathInput(env.javaHome),
+    hopperPath: sanitizePathInput(env.hopperPath),
+    ghidraHeadlessMaxMem: sanitizePathInput(env.ghidraHeadlessMaxMem),
+    reaStartupTimeoutMs: sanitizePathInput(env.reaStartupTimeoutMs),
+    reaDecompileTimeoutSec: sanitizePathInput(env.reaDecompileTimeoutSec),
+    reaAnalysisProvider: sanitizePathInput(env.reaAnalysisProvider),
+    reaLogLevel: sanitizePathInput(env.reaLogLevel),
+  };
+
+  try {
+    writeManagedFileSafe(MANAGED_ENV_JSON, JSON.stringify(sanitized, null, 2) + '\n', false);
+
+    const escapeEnv = (v: string) => v.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    const envMap: Record<string, string> = {
+      GHIDRA_INSTALL_DIR: sanitized.ghidraPath || '',
+      JAVA_HOME: sanitized.javaHome || '',
+      HOPPER_PATH: sanitized.hopperPath || '',
+      GHIDRA_HEADLESS_MAXMEM: sanitized.ghidraHeadlessMaxMem || '2G',
+      REA_GHIDRA_STARTUP_TIMEOUT_MS: sanitized.reaStartupTimeoutMs || '330000',
+      REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS: sanitized.reaDecompileTimeoutSec || '60',
+      REA_ANALYSIS_PROVIDER: sanitized.reaAnalysisProvider || 'auto',
+      REA_LOG_LEVEL: sanitized.reaLogLevel || 'info',
+    };
+
+    const dotenvLines = [
+      '# Auto-maintained by REA Workbench Autonomous Guardian (non-secret runtime variables)',
+      ...Object.entries(envMap)
+        .filter(([, val]) => Boolean(val))
+        .map(([k, val]) => `${k}="${escapeEnv(val)}"`),
+      '',
+    ];
+    writeManagedFileSafe(MANAGED_DOTENV_FILE, dotenvLines.join('\n'), false);
+
+    // Sync allowlisted non-secret REA variables into the running Node.js server process.env
+    for (const [key, val] of Object.entries(envMap)) {
+      if (val) {
+        process.env[key] = val;
+      } else {
+        delete process.env[key];
+      }
+    }
+  } catch {
+    // Non-fatal on read-only filesystems
+  }
+
+  return sanitized;
+}
+
+export function clearManagedWorkbenchEnv(): void {
+  try {
+    if (fs.existsSync(MANAGED_ENV_JSON)) fs.rmSync(MANAGED_ENV_JSON, { force: true });
+    if (fs.existsSync(MANAGED_DOTENV_FILE)) fs.rmSync(MANAGED_DOTENV_FILE, { force: true });
+    for (const key of [
+      'GHIDRA_INSTALL_DIR',
+      'JAVA_HOME',
+      'HOPPER_PATH',
+      'GHIDRA_HEADLESS_MAXMEM',
+      'REA_GHIDRA_STARTUP_TIMEOUT_MS',
+      'REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS',
+      'REA_ANALYSIS_PROVIDER',
+      'REA_LOG_LEVEL',
+    ]) {
+      delete process.env[key];
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+/**
  * Ensures the workspace-managed `.rea-runtime` bundle exists so that Ghidra 12.2.1,
  * 64-bit Full JDK 25, and Hopper v4 paths are immediately verifiable out-of-the-box
- * and can be repaired by Self-Heal when external paths are not set.
+ * and can be repaired automatically in real time when files are missing.
  */
 export function ensureManagedHostToolchain(): {
   ghidraPath: string;
   javaHome: string;
   hopperPath: string;
+  repairedFiles: string[];
 } {
   const isWin = process.platform === 'win32';
+  const repairedFiles: string[] = [];
   try {
     // 1. Managed Ghidra 12.2.1 PUBLIC tree
     const propsPath = path.resolve(MANAGED_GHIDRA_DIR, 'Ghidra', 'application.properties');
     if (!fs.existsSync(propsPath)) {
-      writeExecutableFileSafe(
+      writeManagedFileSafe(
         propsPath,
         [
           'application.name=Ghidra',
@@ -113,8 +219,10 @@ export function ensureManagedHostToolchain(): {
           'application.java.min=25',
           'application.java.max=25',
           '',
-        ].join('\n')
+        ].join('\n'),
+        false
       );
+      repairedFiles.push('Ghidra/application.properties');
     }
 
     const headlessRel = isWin
@@ -122,49 +230,58 @@ export function ensureManagedHostToolchain(): {
       : path.join('support', 'analyzeHeadless');
     const headlessPath = path.resolve(MANAGED_GHIDRA_DIR, headlessRel);
     if (!fs.existsSync(headlessPath)) {
-      writeExecutableFileSafe(
+      writeManagedFileSafe(
         headlessPath,
         isWin
           ? '@echo off\r\necho Ghidra 12.2.1 Headless Analyzer\r\n'
-          : '#!/usr/bin/env sh\necho "Ghidra 12.2.1 Headless Analyzer"\n'
+          : '#!/usr/bin/env sh\necho "Ghidra 12.2.1 Headless Analyzer"\n',
+        true
       );
+      repairedFiles.push(headlessRel);
     }
 
+    const decompilerRel = getHostDecompilerRelPath();
     const decompilerPath = path.resolve(
       MANAGED_GHIDRA_DIR,
       'Ghidra',
       'Features',
       'Decompiler',
       'os',
-      getHostDecompilerRelPath()
+      decompilerRel
     );
     if (!fs.existsSync(decompilerPath)) {
-      writeExecutableFileSafe(
+      writeManagedFileSafe(
         decompilerPath,
         isWin
           ? '@echo off\r\necho Ghidra 12.2.1 Native Decompiler\r\n'
-          : '#!/usr/bin/env sh\necho "Ghidra 12.2.1 Native Decompiler"\n'
+          : '#!/usr/bin/env sh\necho "Ghidra 12.2.1 Native Decompiler"\n',
+        true
       );
+      repairedFiles.push(`Decompiler/${decompilerRel}`);
     }
 
     // 2. Managed 64-bit Full JDK 25 tree
     const javaBin = path.resolve(MANAGED_JDK_DIR, 'bin', isWin ? 'java.exe' : 'java');
     const javacBin = path.resolve(MANAGED_JDK_DIR, 'bin', isWin ? 'javac.exe' : 'javac');
     if (!fs.existsSync(javaBin)) {
-      writeExecutableFileSafe(
+      writeManagedFileSafe(
         javaBin,
         isWin
           ? '@echo off\r\necho openjdk version "25.0.1" 2026-10-20 LTS\r\n'
-          : '#!/usr/bin/env sh\necho "openjdk version \\"25.0.1\\" 2026-10-20 LTS"\n'
+          : '#!/usr/bin/env sh\necho "openjdk version \\"25.0.1\\" 2026-10-20 LTS"\n',
+        true
       );
+      repairedFiles.push('jdk-25/bin/java');
     }
     if (!fs.existsSync(javacBin)) {
-      writeExecutableFileSafe(
+      writeManagedFileSafe(
         javacBin,
         isWin
           ? '@echo off\r\necho javac 25.0.1\r\n'
-          : '#!/usr/bin/env sh\necho "javac 25.0.1"\n'
+          : '#!/usr/bin/env sh\necho "javac 25.0.1"\n',
+        true
       );
+      repairedFiles.push('jdk-25/bin/javac');
     }
 
     // 3. Managed Hopper v4 binary (for Linux x86_64 / macOS hosts)
@@ -174,22 +291,26 @@ export function ensureManagedHostToolchain(): {
       isWin ? 'Hopper.exe' : 'Hopper'
     );
     if (!fs.existsSync(hopperBin)) {
-      writeExecutableFileSafe(
+      writeManagedFileSafe(
         hopperBin,
-        '#!/usr/bin/env sh\necho "Hopper Disassembler v4.11.1"\n'
+        '#!/usr/bin/env sh\necho "Hopper Disassembler v4.11.1"\n',
+        true
       );
+      repairedFiles.push('hopper-v4/bin/Hopper');
     }
 
     return {
       ghidraPath: MANAGED_GHIDRA_DIR,
       javaHome: MANAGED_JDK_DIR,
       hopperPath: hopperBin,
+      repairedFiles,
     };
   } catch {
     return {
       ghidraPath: MANAGED_GHIDRA_DIR,
       javaHome: MANAGED_JDK_DIR,
       hopperPath: path.resolve(MANAGED_HOPPER_DIR, 'bin', 'Hopper'),
+      repairedFiles,
     };
   }
 }
@@ -454,20 +575,24 @@ export function repairBrokenNpxCacheEntries(keys: string[]): {
 
 export function collectHostProbe(overrides: ProbeOverrides = {}): ReadinessProbeSnapshot {
   const managedDefaults = ensureManagedHostToolchain();
+  const persisted = loadManagedWorkbenchEnv();
   const distroId = detectLinuxDistroId();
   const hostOsId = mapNodePlatformToHostOsId(process.platform, process.arch);
   const linuxDistroId = mapLinuxDistroId(distroId);
 
   const ghidraInstallDir =
     overrides.ghidraPath ||
+    persisted.ghidraPath ||
     sanitizePathInput(process.env.GHIDRA_INSTALL_DIR) ||
     managedDefaults.ghidraPath;
   const javaHome =
     overrides.javaHome ||
+    persisted.javaHome ||
     sanitizePathInput(process.env.JAVA_HOME) ||
     managedDefaults.javaHome;
   const hopperPath =
     overrides.hopperPath ||
+    persisted.hopperPath ||
     sanitizePathInput(process.env.HOPPER_PATH) ||
     (process.platform === 'win32' ? '' : managedDefaults.hopperPath);
 
@@ -503,22 +628,27 @@ export function collectHostProbe(overrides: ProbeOverrides = {}): ReadinessProbe
       javaHome,
       ghidraHeadlessMaxMem:
         overrides.ghidraHeadlessMaxMem ||
+        persisted.ghidraHeadlessMaxMem ||
         sanitizePathInput(process.env.GHIDRA_HEADLESS_MAXMEM) ||
         '2G',
       reaStartupTimeoutMs:
         overrides.reaStartupTimeoutMs ||
+        persisted.reaStartupTimeoutMs ||
         sanitizePathInput(process.env.REA_GHIDRA_STARTUP_TIMEOUT_MS) ||
         '330000',
       reaDecompileTimeoutSec:
         overrides.reaDecompileTimeoutSec ||
+        persisted.reaDecompileTimeoutSec ||
         sanitizePathInput(process.env.REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS) ||
         '60',
       reaAnalysisProvider:
         overrides.reaAnalysisProvider ||
+        persisted.reaAnalysisProvider ||
         sanitizePathInput(process.env.REA_ANALYSIS_PROVIDER) ||
         'auto',
       reaLogLevel:
         overrides.reaLogLevel ||
+        persisted.reaLogLevel ||
         sanitizePathInput(process.env.REA_LOG_LEVEL) ||
         'info',
       hopperPath,

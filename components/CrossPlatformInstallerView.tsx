@@ -30,8 +30,12 @@ export function CrossPlatformInstallerView({
   const [preferGlobalNpm, setPreferGlobalNpm] = useState(true);
   const [verifyDoctorAfter, setVerifyDoctorAfter] = useState(true);
   const [versionPin, setVersionPin] = useState(REA_LATEST_PIN);
-  const [ghidraInstallDir, setGhidraInstallDir] = useState(workbenchEnv.ghidraPath);
-  const [javaHome, setJavaHome] = useState(workbenchEnv.javaHome);
+  const [envDraft, setEnvDraft] = useState<{
+    ghidraInstallDir?: string;
+    javaHome?: string;
+  }>({});
+  const ghidraInstallDir = envDraft.ghidraInstallDir ?? workbenchEnv.ghidraPath;
+  const javaHome = envDraft.javaHome ?? workbenchEnv.javaHome;
   const [activeTab, setActiveTab] = useState<ScriptTab>('node');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -39,12 +43,11 @@ export function CrossPlatformInstallerView({
   const handleSyncWorkbenchEnv = () => {
     const nextGhidra = ghidraInstallDir.trim() || workbenchEnv.ghidraPath;
     const nextJava = javaHome.trim() || workbenchEnv.javaHome;
-    setGhidraInstallDir(nextGhidra);
-    setJavaHome(nextJava);
     saveWorkbenchEnvConfig({
       ghidraPath: nextGhidra,
       javaHome: nextJava,
     });
+    setEnvDraft({});
     onSavedToast('Synced GHIDRA_INSTALL_DIR and JAVA_HOME with Active Workbench Env.');
   };
 
@@ -194,7 +197,9 @@ export function CrossPlatformInstallerView({
                 id="inst-ghidra"
                 type="text"
                 value={ghidraInstallDir}
-                onChange={(e) => setGhidraInstallDir(e.target.value)}
+                onChange={(e) =>
+                  setEnvDraft((prev) => ({ ...prev, ghidraInstallDir: e.target.value }))
+                }
                 placeholder="/opt/ghidra_12.2_PUBLIC"
                 className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
@@ -209,7 +214,9 @@ export function CrossPlatformInstallerView({
               id="inst-java"
               type="text"
               value={javaHome}
-              onChange={(e) => setJavaHome(e.target.value)}
+              onChange={(e) =>
+                setEnvDraft((prev) => ({ ...prev, javaHome: e.target.value }))
+              }
               placeholder="/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home"
               className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
             />

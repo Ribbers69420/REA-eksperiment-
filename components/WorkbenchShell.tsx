@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
@@ -11,6 +11,8 @@ import {
   LogIn,
   LogOut,
   Menu,
+  Pause,
+  Play,
   ScrollText,
   SlidersHorizontal,
   Stethoscope,
@@ -23,15 +25,22 @@ import type { SelfHealReport } from '@/lib/self-heal-engine';
 import {
   resetWin11Checklist,
   toggleWin11ChecklistStep,
+  updateWin11BuilderState,
   useWin11Checklist,
 } from '@/lib/win11-local-store';
-import { useWorkbenchEnvConfig } from '@/lib/workbench-env-store';
+import {
+  getRawWorkbenchEnvConfigInput,
+  getWorkbenchEnvConfigSnapshot,
+  saveWorkbenchEnvConfig,
+  useWorkbenchEnvConfig,
+} from '@/lib/workbench-env-store';
 import {
   appendWorkbenchActivity,
   useWorkbenchActivityLog,
 } from '@/lib/workbench-activity-store';
 import { useFirebase } from './FirebaseProvider';
 import { AiReadinessDashboard } from './AiReadinessDashboard';
+import type { AutonomousMaintenanceStatus } from './SelfHealPanel';
 import { SetupWizard } from './SetupWizard';
 import { WorkbenchActivityLog } from './WorkbenchActivityLog';
 import { WorkbenchErrorBoundary } from './WorkbenchErrorBoundary';
@@ -127,7 +136,23 @@ export function WorkbenchShell() {
   const [cachedSelfHealReport, setCachedSelfHealReport] = useState<SelfHealReport | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const toastTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [autoMaintainEnabled, setAutoMaintainEnabled] = useState(true);
+  const [maintenanceState, setMaintenanceState] = useState<{
+    running: boolean;
+    cycleCount: number;
+    lastCheckedAt: string | null;
+    totalRepairs: number;
+    lastRepairNote: string | null;
+  }>({
+    running: false,
+    cycleCount: 0,
+    lastCheckedAt: null,
+    totalRepairs: 0,
+    lastRepairNote: null,
+  });
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const maintenanceInFlightRef = useRef(false);
+  const lastHealthScoreRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
@@ -135,7 +160,177 @@ export function WorkbenchShell() {
     };
   }, []);
 
-  // Passive runtime error detector recording unexpected client faults to Activity Log
+  const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastMessage(msg);
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 3200);
+  }, []);
+
+  const runAutonomousMaintenanceCycle = useCallback(
+    async (trigger: 'boot' | 'interval' | 'visibility' | 'runtime_error' | 'manual') => {
+      if (maintenanceInFlightRef.current) return;
+      maintenanceInFlightRef.current = true;
+      setMaintenanceState((prev) => ({ ...prev, running: true }));
+      const started = performance.now();
+
+      try {
+        const rawEnv = getRawWorkbenchEnvConfigInput();
+        const res = await fetch('/api/self-heal', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'auto_heal_all',
+            envConfig: rawEnv ?? {},
+          }),
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as SelfHealReport;
+
+        setCachedSelfHealReport(data);
+        if (data.readinessReport) {
+          setCachedReadinessReport(data.readinessReport);
+        }
+
+        const repairs = data.repairsApplied ?? [];
+        const repairsCount = repairs.length;
+        const currentClientEnv = getWorkbenchEnvConfigSnapshot();
+        const norm = data.normalizedEnvConfig;
+        const clientEnvDiffers =
+          rawEnv === null ||
+          currentClientEnv.ghidraPath !== norm.ghidraPath ||
+          currentClientEnv.javaHome !== norm.javaHome ||
+          currentClientEnv.hopperPath !== norm.hopperPath ||
+          currentClientEnv.ghidraHeadlessMaxMem !== norm.ghidraHeadlessMaxMem ||
+          currentClientEnv.reaStartupTimeoutMs !== norm.reaStartupTimeoutMs ||
+          currentClientEnv.reaDecompileTimeoutSec !== norm.reaDecompileTimeoutSec ||
+          currentClientEnv.reaAnalysisProvider !== norm.reaAnalysisProvider ||
+          currentClientEnv.reaLogLevel !== norm.reaLogLevel;
+
+        if (clientEnvDiffers || repairsCount > 0 || data.configCorrections.length > 0) {
+          const saved = saveWorkbenchEnvConfig(norm);
+          updateWin11BuilderState({
+            ...(saved.ghidraPath ? { ghidraDir: saved.ghidraPath } : {}),
+            ...(saved.javaHome ? { javaHome: saved.javaHome } : {}),
+            maxMem: saved.ghidraHeadlessMaxMem,
+            startupTimeout: saved.reaStartupTimeoutMs,
+            decompileTimeout: saved.reaDecompileTimeoutSec,
+          });
+        }
+
+        setMaintenanceState((prev) => ({
+          running: false,
+          cycleCount: prev.cycleCount + 1,
+          lastCheckedAt: data.timestamp,
+          totalRepairs: prev.totalRepairs + repairsCount,
+          lastRepairNote: repairsCount > 0 ? repairs[0] : prev.lastRepairNote,
+        }));
+
+        const scoreChanged =
+          lastHealthScoreRef.current !== null && lastHealthScoreRef.current !== data.healthScore;
+        lastHealthScoreRef.current = data.healthScore;
+
+        const shouldLog =
+          trigger === 'boot' ||
+          trigger === 'manual' ||
+          trigger === 'runtime_error' ||
+          repairsCount > 0 ||
+          scoreChanged;
+
+        if (shouldLog) {
+          const triggerLabel: Record<typeof trigger, string> = {
+            boot: 'Autonomous Boot Verification & Self-Heal',
+            interval: 'Real-Time Autonomous Self-Heal Repair',
+            visibility: 'Focus-Restore Autonomous Self-Heal',
+            runtime_error: 'Runtime-Fault Autonomous Recovery',
+            manual: 'Manual Autonomous Maintenance Cycle',
+          };
+          appendWorkbenchActivity({
+            category: 'self_heal',
+            outcome:
+              data.detectedCount === 0 && data.dependenciesMissing === 0
+                ? 'passed'
+                : data.dependenciesMissing > 0
+                ? 'failed'
+                : 'warning',
+            title: triggerLabel[trigger],
+            summary:
+              repairsCount > 0
+                ? `Auto-repaired ${repairsCount} item(s) · Health ${data.healthScore}% · ${data.dependenciesHealthy}/${data.dependenciesTotal} deps verified.`
+                : `Health ${data.healthScore}% · AI Readiness ${data.readinessReport?.overallScore ?? 100}% · ${data.dependenciesHealthy}/${data.dependenciesTotal} packages healthy.`,
+            durationMs: Math.round(performance.now() - started),
+            hostLabel: data.readinessReport
+              ? `${data.readinessReport.platform}/${data.readinessReport.arch}`
+              : undefined,
+            score: data.healthScore,
+            checks: data.issues.map((issue) => ({
+              name: issue.title,
+              status:
+                issue.status === 'fixed'
+                  ? 'ready'
+                  : issue.status === 'manual_required'
+                  ? 'warning'
+                  : 'missing',
+              detail: issue.detectedSymptom,
+            })),
+            output:
+              repairsCount > 0
+                ? `[AUTO-REPAIRS]\n${repairs.map((r) => `  - ${r}`).join('\n')}\n\n${data.executionLog}`
+                : data.executionLog,
+          });
+        }
+
+        if (repairsCount > 0) {
+          showToast(
+            `Autonomous Guardian auto-repaired ${repairsCount} issue(s) — Health: ${data.healthScore}%.`
+          );
+        } else if (trigger === 'manual') {
+          showToast(
+            `Autonomous Maintenance verified — Health: ${data.healthScore}% (${data.dependenciesHealthy}/${data.dependenciesTotal} deps).`
+          );
+        }
+      } catch {
+        setMaintenanceState((prev) => ({ ...prev, running: false }));
+      } finally {
+        maintenanceInFlightRef.current = false;
+      }
+    },
+    [showToast]
+  );
+
+  // Run initial autonomous boot check immediately on mount via timer callback (avoids sync setState in effect)
+  useEffect(() => {
+    const bootTimer = window.setTimeout(() => {
+      void runAutonomousMaintenanceCycle('boot');
+    }, 0);
+    return () => {
+      window.clearTimeout(bootTimer);
+    };
+  }, [runAutonomousMaintenanceCycle]);
+
+  // Real-time autonomous maintenance loop (20s interval + tab focus restore)
+  useEffect(() => {
+    if (!autoMaintainEnabled) return;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void runAutonomousMaintenanceCycle('interval');
+      }
+    }, 20000);
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        void runAutonomousMaintenanceCycle('visibility');
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [autoMaintainEnabled, runAutonomousMaintenanceCycle]);
+
+  // Passive runtime error detector recording unexpected client faults and triggering auto-recovery
   useEffect(() => {
     const onError = (event: ErrorEvent) => {
       if (!event.message) return;
@@ -154,6 +349,9 @@ export function WorkbenchShell() {
         ],
         output: `${event.message}${event.filename ? ` (${event.filename}:${event.lineno})` : ''}`,
       });
+      if (autoMaintainEnabled) {
+        void runAutonomousMaintenanceCycle('runtime_error');
+      }
     };
     const onRejection = (event: PromiseRejectionEvent) => {
       const reason =
@@ -177,6 +375,9 @@ export function WorkbenchShell() {
         ],
         output: reason,
       });
+      if (autoMaintainEnabled) {
+        void runAutonomousMaintenanceCycle('runtime_error');
+      }
     };
     window.addEventListener('error', onError);
     window.addEventListener('unhandledrejection', onRejection);
@@ -184,19 +385,15 @@ export function WorkbenchShell() {
       window.removeEventListener('error', onError);
       window.removeEventListener('unhandledrejection', onRejection);
     };
-  }, []);
+  }, [autoMaintainEnabled, runAutonomousMaintenanceCycle]);
+
+  const maintenanceStatus: AutonomousMaintenanceStatus = {
+    enabled: autoMaintainEnabled,
+    ...maintenanceState,
+  };
 
   const checklistTotal = OFFLINE_CHECKLIST_STEPS.length;
   const checklistDone = OFFLINE_CHECKLIST_STEPS.filter((s) => Boolean(checkedSteps[s.id])).length;
-
-  const showToast = (msg: string) => {
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    setToastMessage(msg);
-    toastTimerRef.current = setTimeout(() => {
-      setToastMessage(null);
-      toastTimerRef.current = null;
-    }, 3200);
-  };
 
   const activeMeta = NAV_ITEMS.find((n) => n.id === activeNav) || NAV_ITEMS[0];
 
@@ -296,9 +493,43 @@ export function WorkbenchShell() {
           })}
         </nav>
 
-        <div className="p-4 border-t border-slate-200 space-y-1 text-xs text-slate-500">
-          <div className="font-medium text-slate-700">morluto/rea · Docs Aligned</div>
-          <div className="font-mono tabular-nums">Node 22.23.4+ · Ghidra 12.2+</div>
+        <div className="p-3.5 border-t border-slate-200 space-y-2.5 text-xs text-slate-500">
+          <div className="p-2.5 rounded-md bg-slate-50 border border-slate-200 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 whitespace-nowrap">
+                <span
+                  className={`w-2 h-2 rounded-full shrink-0 ${
+                    autoMaintainEnabled ? 'bg-emerald-600 animate-pulse' : 'bg-amber-500'
+                  }`}
+                />
+                Auto-Maintain: {autoMaintainEnabled ? 'Active' : 'Paused'}
+              </span>
+              <button
+                type="button"
+                aria-label={
+                  autoMaintainEnabled
+                    ? 'Pause autonomous maintenance'
+                    : 'Resume autonomous maintenance'
+                }
+                onClick={() => setAutoMaintainEnabled((prev) => !prev)}
+                className="p-1 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 rounded transition-colors"
+              >
+                {autoMaintainEnabled ? (
+                  <Pause className="w-3 h-3" />
+                ) : (
+                  <Play className="w-3 h-3" />
+                )}
+              </button>
+            </div>
+            <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500">
+              <span>Cycle #{maintenanceState.cycleCount}</span>
+              <span>{maintenanceState.totalRepairs} repairs</span>
+            </div>
+          </div>
+          <div className="px-0.5 space-y-0.5">
+            <div className="font-medium text-slate-700">morluto/rea · Docs Aligned</div>
+            <div className="font-mono tabular-nums">Node 22.23.4+ · Ghidra 12.2+</div>
+          </div>
         </div>
       </aside>
 
@@ -377,6 +608,21 @@ export function WorkbenchShell() {
                   );
                 })}
               </nav>
+              <div className="p-3.5 border-t border-slate-200 text-xs text-slate-500">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        autoMaintainEnabled ? 'bg-emerald-600 animate-pulse' : 'bg-amber-500'
+                      }`}
+                    />
+                    Auto-Maintain: {autoMaintainEnabled ? 'Active' : 'Paused'}
+                  </span>
+                  <span className="font-mono text-[11px] tabular-nums">
+                    #{maintenanceState.cycleCount}
+                  </span>
+                </div>
+              </div>
             </motion.aside>
           </div>
         )}
@@ -463,6 +709,9 @@ export function WorkbenchShell() {
                 <AiReadinessDashboard
                   initialReport={cachedReadinessReport}
                   initialSelfHealReport={cachedSelfHealReport}
+                  maintenanceStatus={maintenanceStatus}
+                  onToggleAutoMaintain={() => setAutoMaintainEnabled((prev) => !prev)}
+                  onRunMaintenanceNow={() => void runAutonomousMaintenanceCycle('manual')}
                   onReportUpdated={handleReportUpdated}
                   onSelfHealUpdated={setCachedSelfHealReport}
                   onOpenSetupWizard={() => handleSelectNav('setup_wizard')}
@@ -494,6 +743,7 @@ export function WorkbenchShell() {
                           reaStartupTimeoutMs: persistedEnv.reaStartupTimeoutMs,
                           reaDecompileTimeoutSec: persistedEnv.reaDecompileTimeoutSec,
                           reaAnalysisProvider: persistedEnv.reaAnalysisProvider,
+                          reaLogLevel: persistedEnv.reaLogLevel,
                         }),
                       });
                       const data = (await res.json()) as ReadinessReport;

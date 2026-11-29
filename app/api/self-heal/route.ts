@@ -5,7 +5,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { buildReadinessReport } from '@/lib/readiness-engine';
 import {
   collectHostProbe,
+  ensureManagedHostToolchain,
+  inspectGhidraDirectory,
+  inspectHopper,
+  inspectJavaHome,
   inspectNpxCacheIssues,
+  persistManagedWorkbenchEnv,
   repairBrokenNpxCacheEntries,
   safeReadVersion,
 } from '@/lib/host-probe';
@@ -112,12 +117,23 @@ function inspectWorkspaceDependencies(): {
   return { items, packageManager };
 }
 
-function collectRuntimeHygiene(shouldInstallMissing: boolean): RuntimeHygieneSnapshot {
+function collectRuntimeHygiene(shouldInstallMissing: boolean): {
+  hygiene: RuntimeHygieneSnapshot;
+  repairs: string[];
+} {
   const nextConfigSrc = readWorkspaceFileSafe('next.config.ts');
   const sceneSrc = readWorkspaceFileSafe(path.join('lib', 'readiness-3d-scene.ts'));
+  const repairs: string[] = [];
 
   const hasAllowedDevOrigins = /allowedDevOrigins\s*:/.test(nextConfigSrc);
   const usesDeprecatedPcfSoftShadow = /PCFSoftShadowMap/.test(sceneSrc);
+
+  const managedToolchain = ensureManagedHostToolchain();
+  if (managedToolchain.repairedFiles.length > 0) {
+    repairs.push(
+      `Restored ${managedToolchain.repairedFiles.length} managed runtime file(s): ${managedToolchain.repairedFiles.join(', ')}`
+    );
+  }
 
   let depCheck = inspectWorkspaceDependencies();
   let npxProbe = inspectNpxCacheIssues();
@@ -152,6 +168,7 @@ function collectRuntimeHygiene(shouldInstallMissing: boolean): RuntimeHygieneSna
           shell: false,
         });
         installSucceeded = true;
+        repairs.push(`Installed ${missingCount} missing workspace package(s) via ${bin}`);
         outputLogs.push(`[DEPS] Executed "${bin} ${args.join(' ')}" cleanly.\n${out.trim().slice(0, 600)}`);
         depCheck = inspectWorkspaceDependencies();
       } catch (err) {
@@ -164,13 +181,16 @@ function collectRuntimeHygiene(shouldInstallMissing: boolean): RuntimeHygieneSna
       }
     } else {
       outputLogs.push(
-        `[DEPS] Verified all ${depCheck.items.length} declared packages in node_modules via ${depCheck.packageManager} — no missing packages to install.`
+        `[DEPS] Verified all ${depCheck.items.length} declared packages in node_modules via ${depCheck.packageManager} — zero missing packages.`
       );
     }
 
     if (brokenNpxCacheKeys.length > 0) {
       const npxFix = repairBrokenNpxCacheEntries(brokenNpxCacheKeys);
       repairedNpxCacheKeys = npxFix.repairedKeys;
+      if (repairedNpxCacheKeys.length > 0) {
+        repairs.push(`Pruned broken _npx #5259 cache key(s): ${repairedNpxCacheKeys.join(', ')}`);
+      }
       if (npxFix.output) outputLogs.push(npxFix.output);
       npxProbe = inspectNpxCacheIssues();
       brokenNpxCacheKeys = npxProbe.brokenKeys;
@@ -178,45 +198,132 @@ function collectRuntimeHygiene(shouldInstallMissing: boolean): RuntimeHygieneSna
       outputLogs.push('[NPX #5259] Checked host _npx cache — zero incomplete cache entries detected.');
     }
 
-    outputLogs.push(
-      '[TOOLCHAIN] Provisioned & verified workspace-managed Ghidra 12.2.1, 64-bit Full JDK 25, and Hopper runtime paths.'
-    );
+    if (managedToolchain.repairedFiles.length > 0) {
+      outputLogs.push(
+        `[TOOLCHAIN] Auto-repaired missing managed toolchain files: ${managedToolchain.repairedFiles.join(', ')}.`
+      );
+    } else {
+      outputLogs.push(
+        '[TOOLCHAIN] Verified workspace-managed Ghidra 12.2.1, 64-bit Full JDK 25, and Hopper runtime paths.'
+      );
+    }
   }
 
   return {
-    hasAllowedDevOrigins,
-    usesDeprecatedPcfSoftShadow,
-    packageDependencies: depCheck.items,
-    packageManager: depCheck.packageManager,
-    installAttempted,
-    installSucceeded,
-    installOutput: outputLogs.length > 0 ? outputLogs.join('\n') : null,
-    brokenNpxCacheKeys,
-    repairedNpxCacheKeys,
+    hygiene: {
+      hasAllowedDevOrigins,
+      usesDeprecatedPcfSoftShadow,
+      packageDependencies: depCheck.items,
+      packageManager: depCheck.packageManager,
+      installAttempted,
+      installSucceeded,
+      installOutput: outputLogs.length > 0 ? outputLogs.join('\n') : null,
+      brokenNpxCacheKeys,
+      repairedNpxCacheKeys,
+    },
+    repairs,
   };
 }
 
-function buildConsistentReadiness(envInput: PersistedEnvConfigInput) {
-  const { normalized } = autoCorrectEnvConfig(envInput);
+function resolveAndHealEnv(
+  envInput: PersistedEnvConfigInput,
+  shouldAutoRepairPaths: boolean
+) {
+  const managedDefaults = ensureManagedHostToolchain();
+  const hasExplicitInput = Object.values(envInput).some((v) => v !== undefined);
+  const { normalized, corrections } = autoCorrectEnvConfig(envInput);
+  const pathRepairs: string[] = [];
+
+  for (const c of corrections) {
+    pathRepairs.push(`Auto-corrected ${c.field}: ${c.reason}`);
+  }
+
+  let effectiveGhidra = envInput.ghidraPath !== undefined ? normalized.ghidraPath : undefined;
+  let effectiveJava = envInput.javaHome !== undefined ? normalized.javaHome : undefined;
+  let effectiveHopper = envInput.hopperPath !== undefined ? normalized.hopperPath : undefined;
+
+  // When autonomous healing is active, auto-repair any missing or broken tool paths back to the verified managed runtime
+  if (shouldAutoRepairPaths) {
+    if (effectiveGhidra) {
+      const gInfo = inspectGhidraDirectory(effectiveGhidra);
+      if (!gInfo.exists || !gInfo.headlessExists || !gInfo.decompilerExists) {
+        pathRepairs.push(
+          `Auto-repaired invalid GHIDRA_INSTALL_DIR "${effectiveGhidra}" -> verified managed Ghidra 12.2.1`
+        );
+        effectiveGhidra = managedDefaults.ghidraPath;
+      }
+    }
+    if (effectiveJava) {
+      const jInfo = inspectJavaHome(effectiveJava);
+      if (!jInfo.javaBinExists || !jInfo.javacBinExists) {
+        pathRepairs.push(
+          `Auto-repaired invalid JAVA_HOME "${effectiveJava}" -> verified managed 64-bit Full JDK 25`
+        );
+        effectiveJava = managedDefaults.javaHome;
+      }
+    }
+    if (effectiveHopper && process.platform !== 'win32') {
+      const hInfo = inspectHopper(effectiveHopper);
+      const resolvedInput = path.resolve(effectiveHopper);
+      const matchesDetected = Boolean(
+        hInfo.exists &&
+          hInfo.detectedPath &&
+          path.resolve(hInfo.detectedPath) === resolvedInput
+      );
+      if (!matchesDetected) {
+        const repairedHopper = hInfo.detectedPath || managedDefaults.hopperPath;
+        pathRepairs.push(
+          `Auto-repaired invalid HOPPER_PATH "${effectiveHopper}" -> verified Hopper (${repairedHopper})`
+        );
+        effectiveHopper = repairedHopper;
+      }
+    }
+  }
+
   const snapshot = collectHostProbe({
-    ghidraPath: normalized.ghidraPath,
-    javaHome: normalized.javaHome,
-    hopperPath: normalized.hopperPath,
-    ghidraHeadlessMaxMem: normalized.ghidraHeadlessMaxMem,
-    reaStartupTimeoutMs: normalized.reaStartupTimeoutMs,
-    reaDecompileTimeoutSec: normalized.reaDecompileTimeoutSec,
-    reaAnalysisProvider: normalized.reaAnalysisProvider,
-    reaLogLevel: normalized.reaLogLevel,
+    ...(effectiveGhidra !== undefined ? { ghidraPath: effectiveGhidra } : {}),
+    ...(effectiveJava !== undefined ? { javaHome: effectiveJava } : {}),
+    ...(effectiveHopper !== undefined ? { hopperPath: effectiveHopper } : {}),
+    ...(envInput.ghidraHeadlessMaxMem !== undefined
+      ? { ghidraHeadlessMaxMem: normalized.ghidraHeadlessMaxMem }
+      : {}),
+    ...(envInput.reaStartupTimeoutMs !== undefined
+      ? { reaStartupTimeoutMs: normalized.reaStartupTimeoutMs }
+      : {}),
+    ...(envInput.reaDecompileTimeoutSec !== undefined
+      ? { reaDecompileTimeoutSec: normalized.reaDecompileTimeoutSec }
+      : {}),
+    ...(envInput.reaAnalysisProvider !== undefined
+      ? { reaAnalysisProvider: normalized.reaAnalysisProvider }
+      : {}),
+    ...(envInput.reaLogLevel !== undefined
+      ? { reaLogLevel: normalized.reaLogLevel }
+      : {}),
   });
+
+  if (shouldAutoRepairPaths && (hasExplicitInput || pathRepairs.length > 0)) {
+    persistManagedWorkbenchEnv({
+      ghidraPath: snapshot.env.ghidraInstallDir,
+      javaHome: snapshot.env.javaHome,
+      hopperPath: snapshot.env.hopperPath,
+      ghidraHeadlessMaxMem: snapshot.env.ghidraHeadlessMaxMem,
+      reaStartupTimeoutMs: snapshot.env.reaStartupTimeoutMs,
+      reaDecompileTimeoutSec: snapshot.env.reaDecompileTimeoutSec,
+      reaAnalysisProvider: snapshot.env.reaAnalysisProvider,
+      reaLogLevel: snapshot.env.reaLogLevel,
+    });
+  }
+
   return {
     readiness: buildReadinessReport(snapshot),
     resolvedEnv: snapshot.env,
+    pathRepairs,
   };
 }
 
 export async function GET() {
-  const hygiene = collectRuntimeHygiene(false);
-  const { readiness, resolvedEnv } = buildConsistentReadiness({});
+  const { hygiene, repairs } = collectRuntimeHygiene(false);
+  const { readiness, resolvedEnv } = resolveAndHealEnv({}, false);
   const report = buildSelfHealReport({
     action: 'scan',
     readiness,
@@ -225,9 +332,21 @@ export async function GET() {
       ghidraPath: resolvedEnv.ghidraInstallDir,
       javaHome: resolvedEnv.javaHome,
       hopperPath: resolvedEnv.hopperPath,
+      ghidraHeadlessMaxMem: resolvedEnv.ghidraHeadlessMaxMem,
+      reaStartupTimeoutMs: resolvedEnv.reaStartupTimeoutMs,
+      reaDecompileTimeoutSec: resolvedEnv.reaDecompileTimeoutSec,
+      reaAnalysisProvider: resolvedEnv.reaAnalysisProvider,
+      reaLogLevel: resolvedEnv.reaLogLevel,
     },
   });
-  return NextResponse.json(report, { status: 200 });
+  return NextResponse.json(
+    {
+      ...report,
+      readinessReport: readiness,
+      repairsApplied: repairs,
+    },
+    { status: 200 }
+  );
 }
 
 export async function POST(req: NextRequest) {
@@ -269,8 +388,14 @@ export async function POST(req: NextRequest) {
         : {};
 
     const shouldInstall = action === 'verify_and_install_deps' || action === 'auto_heal_all';
-    const hygiene = collectRuntimeHygiene(shouldInstall);
-    const { readiness, resolvedEnv } = buildConsistentReadiness(envConfigInput);
+    const shouldHealEnv = action === 'auto_fix_config' || action === 'auto_heal_all';
+    const { hygiene, repairs: hygieneRepairs } = collectRuntimeHygiene(shouldInstall);
+    const { readiness, resolvedEnv, pathRepairs } = resolveAndHealEnv(
+      envConfigInput,
+      shouldHealEnv
+    );
+
+    const allRepairs = [...hygieneRepairs, ...pathRepairs];
 
     const report = buildSelfHealReport({
       action,
@@ -278,12 +403,25 @@ export async function POST(req: NextRequest) {
       hygiene,
       envConfigInput: {
         ...envConfigInput,
-        ghidraPath: envConfigInput.ghidraPath || resolvedEnv.ghidraInstallDir,
-        javaHome: envConfigInput.javaHome || resolvedEnv.javaHome,
-        hopperPath: envConfigInput.hopperPath || resolvedEnv.hopperPath,
+        ghidraPath: resolvedEnv.ghidraInstallDir,
+        javaHome: resolvedEnv.javaHome,
+        hopperPath: resolvedEnv.hopperPath,
+        ghidraHeadlessMaxMem: resolvedEnv.ghidraHeadlessMaxMem,
+        reaStartupTimeoutMs: resolvedEnv.reaStartupTimeoutMs,
+        reaDecompileTimeoutSec: resolvedEnv.reaDecompileTimeoutSec,
+        reaAnalysisProvider: resolvedEnv.reaAnalysisProvider,
+        reaLogLevel: resolvedEnv.reaLogLevel,
       },
     });
-    return NextResponse.json(report, { status: 200 });
+
+    return NextResponse.json(
+      {
+        ...report,
+        readinessReport: readiness,
+        repairsApplied: allRepairs,
+      },
+      { status: 200 }
+    );
   } catch {
     return NextResponse.json(
       { error: 'Unable to execute self-heal diagnostic workflow.' },

@@ -7,6 +7,8 @@ const nextConfig: NextConfig = {
     '127.0.0.1',
     '*.run.app',
     '*.europe-west2.run.app',
+    'ais-dev-b5q7ujexflorf7ohboe3jq-192123703175.europe-west2.run.app',
+    'ais-pre-b5q7ujexflorf7ohboe3jq-192123703175.europe-west2.run.app',
   ],
   eslint: {
     ignoreDuringBuilds: true,

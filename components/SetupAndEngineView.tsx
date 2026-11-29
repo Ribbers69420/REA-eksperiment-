@@ -60,27 +60,29 @@ export function SetupAndEngineView({
   const [claudeIsolation, setClaudeIsolation] = useState<'global' | 'separate_profile' | 'local_project'>('separate_profile');
   const [claudeProfileDir, setClaudeProfileDir] = useState('.claude-rea');
 
-  // Engine Configurator state
+  // Engine Configurator state (live-synced with shared workbenchEnv unless locally overridden)
+  const [envDraft, setEnvDraft] = useState<{
+    ghidraInstallDir?: string;
+    javaHome?: string;
+    ghidraStartupTimeoutMs?: string;
+    ghidraDecompileTimeoutSec?: string;
+    ghidraMaxMem?: string;
+    hopperLauncherPath?: string;
+  }>({});
   const [provider, setProvider] = useState<'ghidra' | 'hopper'>(
     workbenchEnv.reaAnalysisProvider === 'hopper' ? 'hopper' : 'ghidra'
   );
   const [ghidraVersion, setGhidraVersion] = useState('12.2.0');
   const [targetArch, setTargetArch] = useState<'x86_64' | 'arm64' | 'unknown'>('x86_64');
-  const [ghidraInstallDir, setGhidraInstallDir] = useState(
-    workbenchEnv.ghidraPath || 'C:\\tools\\ghidra_12.2_PUBLIC'
-  );
-  const [javaHome, setJavaHome] = useState(
-    workbenchEnv.javaHome || 'C:\\Program Files\\Java\\jdk-25'
-  );
-  const [ghidraStartupTimeoutMs, setGhidraStartupTimeoutMs] = useState(
-    workbenchEnv.reaStartupTimeoutMs || '330000'
-  );
-  const [ghidraDecompileTimeoutSec, setGhidraDecompileTimeoutSec] = useState(
-    workbenchEnv.reaDecompileTimeoutSec || '60'
-  );
-  const [ghidraMaxMem, setGhidraMaxMem] = useState(
-    workbenchEnv.ghidraHeadlessMaxMem || '2G'
-  );
+  const ghidraInstallDir =
+    envDraft.ghidraInstallDir ?? (workbenchEnv.ghidraPath || 'C:\\tools\\ghidra_12.2_PUBLIC');
+  const javaHome =
+    envDraft.javaHome ?? (workbenchEnv.javaHome || 'C:\\Program Files\\Java\\jdk-25');
+  const ghidraStartupTimeoutMs =
+    envDraft.ghidraStartupTimeoutMs ?? (workbenchEnv.reaStartupTimeoutMs || '330000');
+  const ghidraDecompileTimeoutSec =
+    envDraft.ghidraDecompileTimeoutSec ?? (workbenchEnv.reaDecompileTimeoutSec || '60');
+  const ghidraMaxMem = envDraft.ghidraMaxMem ?? (workbenchEnv.ghidraHeadlessMaxMem || '2G');
   const [ghidraReuseMode, setGhidraReuseMode] = useState<'fresh' | 'checkpoint' | 'existing_project'>('fresh');
   const [ghidraCheckpointDir, setGhidraCheckpointDir] = useState('/var/tmp/rea-checkpoints');
   const [ghidraCheckpointSaveWaitMs, setGhidraCheckpointSaveWaitMs] = useState('30000');
@@ -90,7 +92,7 @@ export function SetupAndEngineView({
   const [ghidraCompilerSpecId, setGhidraCompilerSpecId] = useState('');
   const [ghidraSeedFile, setGhidraSeedFile] = useState('');
   const [ghidraDisabledAnalyzers, setGhidraDisabledAnalyzers] = useState('');
-  const [hopperLauncherPath, setHopperLauncherPath] = useState(workbenchEnv.hopperPath || '');
+  const hopperLauncherPath = envDraft.hopperLauncherPath ?? (workbenchEnv.hopperPath || '');
   const [hopperStartupTimeoutMs, setHopperStartupTimeoutMs] = useState('120000');
   const [hopperDemoDialogTimeoutMs, setHopperDemoDialogTimeoutMs] = useState('10000');
   const [hopperLoaderArgsJson, setHopperLoaderArgsJson] = useState('');
@@ -108,6 +110,7 @@ export function SetupAndEngineView({
       reaDecompileTimeoutSec: ghidraDecompileTimeoutSec,
       reaAnalysisProvider: provider,
     });
+    setEnvDraft({});
     onSavedToast('Synced Engine Configurator variables with Active Workbench Env.');
   };
 
@@ -581,7 +584,9 @@ export function SetupAndEngineView({
                     id="gh-dir"
                     type="text"
                     value={ghidraInstallDir}
-                    onChange={(e) => setGhidraInstallDir(e.target.value)}
+                    onChange={(e) =>
+                      setEnvDraft((prev) => ({ ...prev, ghidraInstallDir: e.target.value }))
+                    }
                     className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-md"
                   />
                 </div>
@@ -593,7 +598,9 @@ export function SetupAndEngineView({
                     id="gh-java"
                     type="text"
                     value={javaHome}
-                    onChange={(e) => setJavaHome(e.target.value)}
+                    onChange={(e) =>
+                      setEnvDraft((prev) => ({ ...prev, javaHome: e.target.value }))
+                    }
                     className="w-full px-3 py-1.5 text-xs font-mono border border-slate-300 rounded-md"
                   />
                 </div>
@@ -607,7 +614,12 @@ export function SetupAndEngineView({
                       id="gh-timeout"
                       type="text"
                       value={ghidraStartupTimeoutMs}
-                      onChange={(e) => setGhidraStartupTimeoutMs(e.target.value)}
+                      onChange={(e) =>
+                        setEnvDraft((prev) => ({
+                          ...prev,
+                          ghidraStartupTimeoutMs: e.target.value,
+                        }))
+                      }
                       className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
                     />
                   </div>
@@ -619,7 +631,12 @@ export function SetupAndEngineView({
                       id="gh-decomp"
                       type="text"
                       value={ghidraDecompileTimeoutSec}
-                      onChange={(e) => setGhidraDecompileTimeoutSec(e.target.value)}
+                      onChange={(e) =>
+                        setEnvDraft((prev) => ({
+                          ...prev,
+                          ghidraDecompileTimeoutSec: e.target.value,
+                        }))
+                      }
                       className="w-full px-2.5 py-1.5 text-xs font-mono tabular-nums border border-slate-300 rounded-md"
                     />
                   </div>
@@ -631,7 +648,9 @@ export function SetupAndEngineView({
                       id="gh-mem"
                       type="text"
                       value={ghidraMaxMem}
-                      onChange={(e) => setGhidraMaxMem(e.target.value)}
+                      onChange={(e) =>
+                        setEnvDraft((prev) => ({ ...prev, ghidraMaxMem: e.target.value }))
+                      }
                       className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-md"
                     />
                   </div>
@@ -789,7 +808,9 @@ export function SetupAndEngineView({
                     id="hop-path"
                     type="text"
                     value={hopperLauncherPath}
-                    onChange={(e) => setHopperLauncherPath(e.target.value)}
+                    onChange={(e) =>
+                      setEnvDraft((prev) => ({ ...prev, hopperLauncherPath: e.target.value }))
+                    }
                     placeholder="/opt/hopper/bin/Hopper"
                     className="w-full px-2.5 py-1.5 text-xs font-mono border border-slate-300 rounded-md"
                   />
