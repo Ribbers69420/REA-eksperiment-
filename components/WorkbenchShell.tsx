@@ -186,7 +186,10 @@ export function WorkbenchShell() {
             envConfig: rawEnv ?? {},
           }),
         });
-        if (!res.ok) return;
+        if (!res.ok) {
+          setMaintenanceState((prev) => ({ ...prev, running: false }));
+          return;
+        }
         const data = (await res.json()) as SelfHealReport;
 
         setCachedSelfHealReport(data);
