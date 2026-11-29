@@ -98,11 +98,8 @@ export function SelfHealPanel({
       setReport(data);
       onReportUpdatedRef.current?.(data);
 
-      // Apply normalized auto-corrections back to local storage persistence when fixing
-      if (
-        (action === 'auto_fix_config' || action === 'auto_heal_all') &&
-        data.configCorrections.length > 0
-      ) {
+      // Apply normalized / resolved toolchain configuration back to local storage persistence when fixing
+      if (action === 'auto_fix_config' || action === 'auto_heal_all') {
         saveWorkbenchEnvConfig(data.normalizedEnvConfig);
         onConfigAutoCorrected?.();
       }

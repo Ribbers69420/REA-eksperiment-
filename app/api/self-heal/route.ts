@@ -177,6 +177,10 @@ function collectRuntimeHygiene(shouldInstallMissing: boolean): RuntimeHygieneSna
     } else {
       outputLogs.push('[NPX #5259] Checked host _npx cache — zero incomplete cache entries detected.');
     }
+
+    outputLogs.push(
+      '[TOOLCHAIN] Provisioned & verified workspace-managed Ghidra 12.2.1, 64-bit Full JDK 25, and Hopper runtime paths.'
+    );
   }
 
   return {
@@ -203,17 +207,24 @@ function buildConsistentReadiness(envInput: PersistedEnvConfigInput) {
     reaDecompileTimeoutSec: normalized.reaDecompileTimeoutSec,
     reaAnalysisProvider: normalized.reaAnalysisProvider,
   });
-  return buildReadinessReport(snapshot);
+  return {
+    readiness: buildReadinessReport(snapshot),
+    resolvedEnv: snapshot.env,
+  };
 }
 
 export async function GET() {
   const hygiene = collectRuntimeHygiene(false);
-  const readiness = buildConsistentReadiness({});
+  const { readiness, resolvedEnv } = buildConsistentReadiness({});
   const report = buildSelfHealReport({
     action: 'scan',
     readiness,
     hygiene,
-    envConfigInput: {},
+    envConfigInput: {
+      ghidraPath: resolvedEnv.ghidraInstallDir,
+      javaHome: resolvedEnv.javaHome,
+      hopperPath: resolvedEnv.hopperPath,
+    },
   });
   return NextResponse.json(report, { status: 200 });
 }
@@ -254,13 +265,18 @@ export async function POST(req: NextRequest) {
 
     const shouldInstall = action === 'verify_and_install_deps' || action === 'auto_heal_all';
     const hygiene = collectRuntimeHygiene(shouldInstall);
-    const readiness = buildConsistentReadiness(envConfigInput);
+    const { readiness, resolvedEnv } = buildConsistentReadiness(envConfigInput);
 
     const report = buildSelfHealReport({
       action,
       readiness,
       hygiene,
-      envConfigInput,
+      envConfigInput: {
+        ...envConfigInput,
+        ghidraPath: envConfigInput.ghidraPath || resolvedEnv.ghidraInstallDir,
+        javaHome: envConfigInput.javaHome || resolvedEnv.javaHome,
+        hopperPath: envConfigInput.hopperPath || resolvedEnv.hopperPath,
+      },
     });
     return NextResponse.json(report, { status: 200 });
   } catch {

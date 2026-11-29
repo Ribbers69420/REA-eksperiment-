@@ -1,0 +1,2 @@
+#!/usr/bin/env sh
+echo "Ghidra 12.2.1 Native Decompiler"

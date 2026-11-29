@@ -96,9 +96,16 @@ export function AiReadinessDashboard({
     hopperPath?: string;
   }>({});
 
-  const ghidraPath = draftPaths.ghidraPath ?? persistedEnv.ghidraPath;
-  const javaHome = draftPaths.javaHome ?? persistedEnv.javaHome;
-  const hopperPath = draftPaths.hopperPath ?? persistedEnv.hopperPath;
+  const detectedGhidra =
+    report?.toolChecks.find((t) => t.id === 'ghidra')?.detectedPath || '';
+  const detectedJava =
+    report?.toolChecks.find((t) => t.id === 'jdk')?.detectedPath || '';
+  const detectedHopper =
+    report?.toolChecks.find((t) => t.id === 'hopper')?.detectedPath || '';
+
+  const ghidraPath = draftPaths.ghidraPath ?? (persistedEnv.ghidraPath || detectedGhidra);
+  const javaHome = draftPaths.javaHome ?? (persistedEnv.javaHome || detectedJava);
+  const hopperPath = draftPaths.hopperPath ?? (persistedEnv.hopperPath || detectedHopper);
 
   const [selectedToolId, setSelectedToolId] = useState<ExternalToolCheck['id'] | null>(null);
   const [showScriptCode, setShowScriptCode] = useState(false);
@@ -645,6 +652,12 @@ export function AiReadinessDashboard({
             onReportUpdated={onSelfHealUpdated}
             onConfigAutoCorrected={() => {
               setDraftPaths({});
+              const latest = getWorkbenchEnvConfigSnapshot();
+              void handleRunValidation({
+                ghidraPath: latest.ghidraPath,
+                javaHome: latest.javaHome,
+                hopperPath: latest.hopperPath,
+              });
             }}
             onToast={onToast}
           />
