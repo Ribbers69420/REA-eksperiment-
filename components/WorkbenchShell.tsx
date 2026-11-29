@@ -4,9 +4,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
+  Binary,
   ClipboardList,
   Database,
   FileCode2,
+  FolderGit2,
   HardDrive,
   LogIn,
   LogOut,
@@ -55,9 +57,13 @@ import { CrossPlatformInstallerView } from './CrossPlatformInstallerView';
 import { SetupAndEngineView } from './SetupAndEngineView';
 import { DoctorAndResearchView } from './DoctorAndResearchView';
 import { SavedWorkspaceView } from './SavedWorkspaceView';
+import { ReaRepoExplorerView } from './ReaRepoExplorerView';
+import { ReaTargetInspectorView } from './ReaTargetInspectorView';
 
 type NavSectionId =
   | 'ai_readiness'
+  | 'rea_repository'
+  | 'target_inspector'
   | 'runtime_validator'
   | 'setup_wizard'
   | 'activity_log'
@@ -79,6 +85,18 @@ const NAV_ITEMS: {
     label: 'AI Readiness',
     breadcrumb: 'Diagnostics / AI Readiness, Self-Heal & 3D Topology',
     icon: Activity,
+  },
+  {
+    id: 'rea_repository',
+    label: 'REA Repository',
+    breadcrumb: 'morluto/rea / Targets, Tool Families, Bridges & 156 Docs',
+    icon: FolderGit2,
+  },
+  {
+    id: 'target_inspector',
+    label: 'Target Inspector',
+    breadcrumb: 'Studio / JS-Electron Analyzer, Binary Magic & RL AgentEnv',
+    icon: Binary,
   },
   {
     id: 'runtime_validator',
@@ -755,6 +773,15 @@ export function WorkbenchShell() {
                   onOpenActivityLog={() => handleSelectNav('activity_log')}
                   onToast={showToast}
                 />
+              )}
+              {activeNav === 'rea_repository' && (
+                <ReaRepoExplorerView
+                  onOpenInspector={() => handleSelectNav('target_inspector')}
+                  onToast={showToast}
+                />
+              )}
+              {activeNav === 'target_inspector' && (
+                <ReaTargetInspectorView onToast={showToast} />
               )}
               {activeNav === 'runtime_validator' && (
                 <RuntimeValidator
