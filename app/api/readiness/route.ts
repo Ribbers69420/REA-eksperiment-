@@ -17,6 +17,10 @@ interface ProbeOverrides {
   ghidraPath?: string;
   javaHome?: string;
   hopperPath?: string;
+  ghidraHeadlessMaxMem?: string;
+  reaStartupTimeoutMs?: string;
+  reaDecompileTimeoutSec?: string;
+  reaAnalysisProvider?: string;
 }
 
 function sanitizePathInput(raw: unknown): string {
@@ -214,10 +218,15 @@ function collectHostProbe(overrides: ProbeOverrides = {}): ReadinessProbeSnapsho
       ),
       ghidraInstallDir,
       javaHome,
-      ghidraHeadlessMaxMem: sanitizePathInput(process.env.GHIDRA_HEADLESS_MAXMEM),
-      reaStartupTimeoutMs: sanitizePathInput(process.env.REA_GHIDRA_STARTUP_TIMEOUT_MS),
-      reaDecompileTimeoutSec: sanitizePathInput(process.env.REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS),
-      reaAnalysisProvider: sanitizePathInput(process.env.REA_ANALYSIS_PROVIDER),
+      ghidraHeadlessMaxMem:
+        overrides.ghidraHeadlessMaxMem || sanitizePathInput(process.env.GHIDRA_HEADLESS_MAXMEM),
+      reaStartupTimeoutMs:
+        overrides.reaStartupTimeoutMs || sanitizePathInput(process.env.REA_GHIDRA_STARTUP_TIMEOUT_MS),
+      reaDecompileTimeoutSec:
+        overrides.reaDecompileTimeoutSec ||
+        sanitizePathInput(process.env.REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS),
+      reaAnalysisProvider:
+        overrides.reaAnalysisProvider || sanitizePathInput(process.env.REA_ANALYSIS_PROVIDER),
       hopperPath,
     },
     paths: {
@@ -248,6 +257,10 @@ export async function POST(req: NextRequest) {
       ghidraPath: sanitizePathInput(body?.ghidraPath),
       javaHome: sanitizePathInput(body?.javaHome),
       hopperPath: sanitizePathInput(body?.hopperPath),
+      ghidraHeadlessMaxMem: sanitizePathInput(body?.ghidraHeadlessMaxMem),
+      reaStartupTimeoutMs: sanitizePathInput(body?.reaStartupTimeoutMs),
+      reaDecompileTimeoutSec: sanitizePathInput(body?.reaDecompileTimeoutSec),
+      reaAnalysisProvider: sanitizePathInput(body?.reaAnalysisProvider),
     };
     const snapshot = collectHostProbe(overrides);
     const report = buildReadinessReport(snapshot);

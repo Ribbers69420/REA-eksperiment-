@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
@@ -11,8 +11,10 @@ import {
   LogIn,
   LogOut,
   Menu,
+  ScrollText,
   SlidersHorizontal,
   Stethoscope,
+  Wand2,
   X,
 } from 'lucide-react';
 import { OFFLINE_CHECKLIST_STEPS } from '@/lib/win11-workbench';
@@ -22,8 +24,16 @@ import {
   toggleWin11ChecklistStep,
   useWin11Checklist,
 } from '@/lib/win11-local-store';
+import { useWorkbenchEnvConfig } from '@/lib/workbench-env-store';
+import {
+  appendWorkbenchActivity,
+  useWorkbenchActivityLog,
+} from '@/lib/workbench-activity-store';
 import { useFirebase } from './FirebaseProvider';
 import { AiReadinessDashboard } from './AiReadinessDashboard';
+import { SetupWizard } from './SetupWizard';
+import { WorkbenchActivityLog } from './WorkbenchActivityLog';
+import { WorkbenchErrorBoundary } from './WorkbenchErrorBoundary';
 import { Win11OfflineBuilder, Win11SubView } from './Win11OfflineBuilder';
 import { Win11OverviewAndChecklistView } from './Win11OverviewAndChecklistView';
 import { CrossPlatformInstallerView } from './CrossPlatformInstallerView';
@@ -33,6 +43,8 @@ import { SavedWorkspaceView } from './SavedWorkspaceView';
 
 type NavSectionId =
   | 'ai_readiness'
+  | 'setup_wizard'
+  | 'activity_log'
   | 'win11_offline'
   | 'win11_overview'
   | 'installer'
@@ -49,8 +61,20 @@ const NAV_ITEMS: {
   {
     id: 'ai_readiness',
     label: 'AI Readiness',
-    breadcrumb: 'Diagnostics / AI Readiness & 3D Topology',
+    breadcrumb: 'Diagnostics / AI Readiness, Self-Heal & 3D Topology',
     icon: Activity,
+  },
+  {
+    id: 'setup_wizard',
+    label: 'Setup Wizard',
+    breadcrumb: 'Configuration / Guided Environment Setup Wizard',
+    icon: Wand2,
+  },
+  {
+    id: 'activity_log',
+    label: 'Activity Log',
+    breadcrumb: 'Telemetry / Workbench Activity & Validation Log',
+    icon: ScrollText,
   },
   {
     id: 'win11_offline',
@@ -94,6 +118,8 @@ export function WorkbenchShell() {
   const { user, signingIn, authError, signInWithGoogle, signOutUser, clearAuthError, configs, runbooks } =
     useFirebase();
   const checkedSteps = useWin11Checklist();
+  const persistedEnv = useWorkbenchEnvConfig();
+  const activityEntries = useWorkbenchActivityLog();
   const [activeNav, setActiveNav] = useState<NavSectionId>('ai_readiness');
   const [win11SubView, setWin11SubView] = useState<Win11SubView>('winrea_bundle');
   const [readinessSummary, setReadinessSummary] = useState<{
@@ -102,6 +128,57 @@ export function WorkbenchShell() {
   } | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Passive runtime error detector recording unexpected client faults to Activity Log
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => {
+      if (!event.message) return;
+      appendWorkbenchActivity({
+        category: 'runtime',
+        outcome: 'failed',
+        title: 'Detected Browser Runtime Error',
+        summary: event.message,
+        durationMs: 0,
+        checks: [
+          {
+            name: 'Browser Runtime Listener',
+            status: 'missing',
+            detail: event.message,
+          },
+        ],
+        output: `${event.message}${event.filename ? ` (${event.filename}:${event.lineno})` : ''}`,
+      });
+    };
+    const onRejection = (event: PromiseRejectionEvent) => {
+      const reason =
+        event.reason instanceof Error
+          ? event.reason.message
+          : typeof event.reason === 'string'
+          ? event.reason
+          : 'Unhandled promise rejection';
+      appendWorkbenchActivity({
+        category: 'runtime',
+        outcome: 'failed',
+        title: 'Detected Unhandled Async Rejection',
+        summary: reason,
+        durationMs: 0,
+        checks: [
+          {
+            name: 'Async Promise Guard',
+            status: 'missing',
+            detail: reason,
+          },
+        ],
+        output: reason,
+      });
+    };
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onRejection);
+    };
+  }, []);
 
   const checklistTotal = OFFLINE_CHECKLIST_STEPS.length;
   const checklistDone = OFFLINE_CHECKLIST_STEPS.filter((s) => Boolean(checkedSteps[s.id])).length;
@@ -174,6 +251,16 @@ export function WorkbenchShell() {
                     className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded shrink-0 ${readinessBadgeClass}`}
                   >
                     {readinessSummary.score}%
+                  </span>
+                )}
+                {item.id === 'setup_wizard' && persistedEnv.wizardCompleted && (
+                  <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">
+                    Saved
+                  </span>
+                )}
+                {item.id === 'activity_log' && activityEntries.length > 0 && (
+                  <span className="font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">
+                    {activityEntries.length}
                   </span>
                 )}
                 {item.id === 'win11_overview' && (
@@ -257,6 +344,16 @@ export function WorkbenchShell() {
                           className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded shrink-0 ${readinessBadgeClass}`}
                         >
                           {readinessSummary.score}%
+                        </span>
+                      )}
+                      {item.id === 'setup_wizard' && persistedEnv.wizardCompleted && (
+                        <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">
+                          Saved
+                        </span>
+                      )}
+                      {item.id === 'activity_log' && activityEntries.length > 0 && (
+                        <span className="font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">
+                          {activityEntries.length}
                         </span>
                       )}
                       {item.id === 'win11_overview' && (
@@ -343,39 +440,103 @@ export function WorkbenchShell() {
         )}
 
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1360px] w-full mx-auto">
-          <motion.div
-            key={activeNav}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-          >
-            {activeNav === 'ai_readiness' && (
-              <AiReadinessDashboard
-                onReportUpdated={handleReportUpdated}
-                onToast={showToast}
-              />
-            )}
-            {activeNav === 'win11_offline' && (
-              <Win11OfflineBuilder
-                subView={win11SubView}
-                onSubViewChange={setWin11SubView}
-                onSavedToast={showToast}
-              />
-            )}
-            {activeNav === 'win11_overview' && (
-              <Win11OverviewAndChecklistView
-                checkedSteps={checkedSteps}
-                onToggleStep={toggleWin11ChecklistStep}
-                onResetSteps={resetWin11Checklist}
-                onJumpToBuilder={handleJumpToBuilder}
-                onToast={showToast}
-              />
-            )}
-            {activeNav === 'installer' && <CrossPlatformInstallerView onSavedToast={showToast} />}
-            {activeNav === 'setup_engines' && <SetupAndEngineView onSavedToast={showToast} />}
-            {activeNav === 'doctor_research' && <DoctorAndResearchView onSavedToast={showToast} />}
-            {activeNav === 'workspace' && <SavedWorkspaceView onSavedToast={showToast} />}
-          </motion.div>
+          <WorkbenchErrorBoundary onRecovered={() => setActiveNav('ai_readiness')}>
+            <motion.div
+              key={activeNav}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {activeNav === 'ai_readiness' && (
+                <AiReadinessDashboard
+                  onReportUpdated={handleReportUpdated}
+                  onOpenSetupWizard={() => handleSelectNav('setup_wizard')}
+                  onOpenActivityLog={() => handleSelectNav('activity_log')}
+                  onToast={showToast}
+                />
+              )}
+              {activeNav === 'setup_wizard' && (
+                <SetupWizard
+                  onComplete={(rep) => {
+                    if (rep) handleReportUpdated(rep);
+                  }}
+                  onToast={showToast}
+                />
+              )}
+              {activeNav === 'activity_log' && (
+                <WorkbenchActivityLog
+                  onRunValidationNow={async () => {
+                    const started = performance.now();
+                    try {
+                      const res = await fetch('/api/readiness', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          ghidraPath: persistedEnv.ghidraPath,
+                          javaHome: persistedEnv.javaHome,
+                          hopperPath: persistedEnv.hopperPath,
+                          ghidraHeadlessMaxMem: persistedEnv.ghidraHeadlessMaxMem,
+                          reaStartupTimeoutMs: persistedEnv.reaStartupTimeoutMs,
+                          reaDecompileTimeoutSec: persistedEnv.reaDecompileTimeoutSec,
+                          reaAnalysisProvider: persistedEnv.reaAnalysisProvider,
+                        }),
+                      });
+                      const data = (await res.json()) as ReadinessReport;
+                      if (res.ok) {
+                        handleReportUpdated(data);
+                        appendWorkbenchActivity({
+                          category: 'validation',
+                          outcome:
+                            data.overallStatus === 'ready'
+                              ? 'passed'
+                              : data.overallStatus === 'warning'
+                              ? 'warning'
+                              : 'failed',
+                          title: 'On-Demand Setup Validation Script Run',
+                          summary: data.summaryText,
+                          durationMs: Math.round(performance.now() - started),
+                          hostLabel: `${data.platform}/${data.arch}`,
+                          score: data.overallScore,
+                          checks: data.toolChecks.map((t) => ({
+                            name: t.name,
+                            status: t.status,
+                            detail: t.detail,
+                          })),
+                          output: data.validationTranscript,
+                        });
+                        showToast(
+                          `Validation complete — AI Readiness: ${data.overallScore}%.`
+                        );
+                      }
+                    } catch {
+                      showToast('Could not complete validation script run.');
+                    }
+                  }}
+                  onToast={showToast}
+                />
+              )}
+              {activeNav === 'win11_offline' && (
+                <Win11OfflineBuilder
+                  subView={win11SubView}
+                  onSubViewChange={setWin11SubView}
+                  onSavedToast={showToast}
+                />
+              )}
+              {activeNav === 'win11_overview' && (
+                <Win11OverviewAndChecklistView
+                  checkedSteps={checkedSteps}
+                  onToggleStep={toggleWin11ChecklistStep}
+                  onResetSteps={resetWin11Checklist}
+                  onJumpToBuilder={handleJumpToBuilder}
+                  onToast={showToast}
+                />
+              )}
+              {activeNav === 'installer' && <CrossPlatformInstallerView onSavedToast={showToast} />}
+              {activeNav === 'setup_engines' && <SetupAndEngineView onSavedToast={showToast} />}
+              {activeNav === 'doctor_research' && <DoctorAndResearchView onSavedToast={showToast} />}
+              {activeNav === 'workspace' && <SavedWorkspaceView onSavedToast={showToast} />}
+            </motion.div>
+          </WorkbenchErrorBoundary>
         </main>
       </div>
     </div>

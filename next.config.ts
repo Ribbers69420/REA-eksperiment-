@@ -2,6 +2,12 @@ import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  allowedDevOrigins: [
+    'localhost',
+    '127.0.0.1',
+    '*.run.app',
+    '*.europe-west2.run.app',
+  ],
   eslint: {
     ignoreDuringBuilds: true,
   },

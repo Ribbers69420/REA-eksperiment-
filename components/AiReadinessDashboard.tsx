@@ -10,8 +10,10 @@ import {
   Loader2,
   Play,
   RefreshCw,
+  ScrollText,
   ShieldCheck,
   Terminal,
+  Wand2,
   XCircle,
 } from 'lucide-react';
 import type {
@@ -21,7 +23,14 @@ import type {
 } from '@/lib/readiness-engine';
 import { generateCrossPlatformInstallers } from '@/lib/installer-generator';
 import { REA_LATEST_PIN } from '@/lib/rea-catalog';
+import {
+  getWorkbenchEnvConfigSnapshot,
+  saveWorkbenchEnvConfig,
+  useWorkbenchEnvConfig,
+} from '@/lib/workbench-env-store';
+import { appendWorkbenchActivity } from '@/lib/workbench-activity-store';
 import { ReadinessTopology3D } from './ReadinessTopology3D';
+import { SelfHealPanel } from './SelfHealPanel';
 import { CodeArtifactBox } from './CodeArtifactBox';
 
 function StatusBadge({ status }: { status: ReadinessStatus }) {
@@ -58,20 +67,31 @@ function StatusBadge({ status }: { status: ReadinessStatus }) {
 
 export function AiReadinessDashboard({
   onReportUpdated,
+  onOpenSetupWizard,
+  onOpenActivityLog,
   onToast,
 }: {
   onReportUpdated?: (report: ReadinessReport) => void;
+  onOpenSetupWizard?: () => void;
+  onOpenActivityLog?: () => void;
   onToast: (msg: string) => void;
 }) {
+  const persistedEnv = useWorkbenchEnvConfig();
   const [report, setReport] = useState<ReadinessReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [runningValidation, setRunningValidation] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // User-supplied path overrides for verifying local/external tools
-  const [ghidraPath, setGhidraPath] = useState('');
-  const [javaHome, setJavaHome] = useState('');
-  const [hopperPath, setHopperPath] = useState('');
+  // Local edits fall back to persisted Setup Wizard configuration (zero effect sync needed)
+  const [draftPaths, setDraftPaths] = useState<{
+    ghidraPath?: string;
+    javaHome?: string;
+    hopperPath?: string;
+  }>({});
+
+  const ghidraPath = draftPaths.ghidraPath ?? persistedEnv.ghidraPath;
+  const javaHome = draftPaths.javaHome ?? persistedEnv.javaHome;
+  const hopperPath = draftPaths.hopperPath ?? persistedEnv.hopperPath;
 
   const [selectedToolId, setSelectedToolId] = useState<ExternalToolCheck['id'] | null>(null);
   const [showScriptCode, setShowScriptCode] = useState(false);
@@ -81,10 +101,32 @@ export function AiReadinessDashboard({
     onReportUpdatedRef.current = onReportUpdated;
   }, [onReportUpdated]);
 
-  // Initial server-side readiness probe (async inside effect, no synchronous setState)
+  // Initial server-side readiness probe honoring persisted Setup Wizard config
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/readiness', { cache: 'no-store' })
+    const initEnv = getWorkbenchEnvConfigSnapshot();
+    const hasSavedConfig = Boolean(
+      initEnv.ghidraPath || initEnv.javaHome || initEnv.hopperPath || initEnv.savedAt
+    );
+    const started = performance.now();
+
+    const req = hasSavedConfig
+      ? fetch('/api/readiness', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            ghidraPath: initEnv.ghidraPath,
+            javaHome: initEnv.javaHome,
+            hopperPath: initEnv.hopperPath,
+            ghidraHeadlessMaxMem: initEnv.ghidraHeadlessMaxMem,
+            reaStartupTimeoutMs: initEnv.reaStartupTimeoutMs,
+            reaDecompileTimeoutSec: initEnv.reaDecompileTimeoutSec,
+            reaAnalysisProvider: initEnv.reaAnalysisProvider,
+          }),
+        })
+      : fetch('/api/readiness', { cache: 'no-store' });
+
+    req
       .then(async (res) => {
         if (!res.ok) throw new Error('Could not load host readiness telemetry.');
         return (await res.json()) as ReadinessReport;
@@ -93,6 +135,26 @@ export function AiReadinessDashboard({
         if (cancelled) return;
         setReport(data);
         onReportUpdatedRef.current?.(data);
+        appendWorkbenchActivity({
+          category: 'validation',
+          outcome:
+            data.overallStatus === 'ready'
+              ? 'passed'
+              : data.overallStatus === 'warning'
+              ? 'warning'
+              : 'failed',
+          title: 'Initial Host AI Readiness Probe',
+          summary: data.summaryText,
+          durationMs: Math.round(performance.now() - started),
+          hostLabel: `${data.platform}/${data.arch}`,
+          score: data.overallScore,
+          checks: data.toolChecks.map((t) => ({
+            name: t.name,
+            status: t.status,
+            detail: t.detail,
+          })),
+          output: data.validationTranscript,
+        });
         setLoading(false);
       })
       .catch((err) => {
@@ -112,24 +174,68 @@ export function AiReadinessDashboard({
   }) => {
     setError(null);
     setRunningValidation(true);
+    const started = performance.now();
     try {
-      const payload = overrides ?? { ghidraPath, javaHome, hopperPath };
+      const targetPaths = overrides ?? { ghidraPath, javaHome, hopperPath };
+      saveWorkbenchEnvConfig({
+        ghidraPath: targetPaths.ghidraPath,
+        javaHome: targetPaths.javaHome,
+        hopperPath: targetPaths.hopperPath,
+      });
       const res = await fetch('/api/readiness', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          ...targetPaths,
+          ghidraHeadlessMaxMem: persistedEnv.ghidraHeadlessMaxMem,
+          reaStartupTimeoutMs: persistedEnv.reaStartupTimeoutMs,
+          reaDecompileTimeoutSec: persistedEnv.reaDecompileTimeoutSec,
+          reaAnalysisProvider: persistedEnv.reaAnalysisProvider,
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data?.error || 'Cross-platform validation failed.');
       }
-      setReport(data as ReadinessReport);
-      onReportUpdated?.(data as ReadinessReport);
+      const durationMs = Math.round(performance.now() - started);
+      const nextReport = data as ReadinessReport;
+      setReport(nextReport);
+      onReportUpdated?.(nextReport);
+      appendWorkbenchActivity({
+        category: 'validation',
+        outcome:
+          nextReport.overallStatus === 'ready'
+            ? 'passed'
+            : nextReport.overallStatus === 'warning'
+            ? 'warning'
+            : 'failed',
+        title: 'Cross-Platform Setup Validation Script Run',
+        summary: nextReport.summaryText,
+        durationMs,
+        hostLabel: `${nextReport.platform}/${nextReport.arch}`,
+        score: nextReport.overallScore,
+        checks: nextReport.toolChecks.map((t) => ({
+          name: t.name,
+          status: t.status,
+          detail: t.detail,
+        })),
+        output: nextReport.validationTranscript,
+      });
       onToast(
-        `Cross-platform validation complete — AI Readiness: ${data.overallScore}% (${data.overallStatus.toUpperCase()}).`
+        `Cross-platform validation complete — AI Readiness: ${nextReport.overallScore}% (${nextReport.overallStatus.toUpperCase()}).`
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Validation request failed.');
+      const msg = err instanceof Error ? err.message : 'Validation request failed.';
+      setError(msg);
+      appendWorkbenchActivity({
+        category: 'validation',
+        outcome: 'failed',
+        title: 'Cross-Platform Setup Validation Script Error',
+        summary: msg,
+        durationMs: Math.round(performance.now() - started),
+        checks: [],
+        output: msg,
+      });
     } finally {
       setRunningValidation(false);
     }
@@ -167,24 +273,36 @@ export function AiReadinessDashboard({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => handleRunValidation()}
-          disabled={runningValidation || loading}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
-        >
-          {runningValidation ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Running Validation...
-            </>
-          ) : (
-            <>
-              <Play className="w-4 h-4" />
-              Run Setup Validation Script
-            </>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {onOpenSetupWizard && (
+            <button
+              type="button"
+              onClick={onOpenSetupWizard}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+            >
+              <Wand2 className="w-3.5 h-3.5" />
+              Setup Wizard
+            </button>
           )}
-        </button>
+          <button
+            type="button"
+            onClick={() => handleRunValidation()}
+            disabled={runningValidation || loading}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+          >
+            {runningValidation ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Running Validation...
+              </>
+            ) : (
+              <>
+                <Play className="w-4 h-4" />
+                Run Setup Validation Script
+              </>
+            )}
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -279,9 +397,7 @@ export function AiReadinessDashboard({
                 <button
                   type="button"
                   onClick={() => {
-                    setGhidraPath('');
-                    setJavaHome('');
-                    setHopperPath('');
+                    setDraftPaths({ ghidraPath: '', javaHome: '', hopperPath: '' });
                     handleRunValidation({ ghidraPath: '', javaHome: '', hopperPath: '' });
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
@@ -318,7 +434,9 @@ export function AiReadinessDashboard({
                   id="readiness-ghidra-path"
                   type="text"
                   value={ghidraPath}
-                  onChange={(e) => setGhidraPath(e.target.value)}
+                  onChange={(e) =>
+                    setDraftPaths((prev) => ({ ...prev, ghidraPath: e.target.value }))
+                  }
                   placeholder="e.g. /opt/ghidra_12.2_PUBLIC or C:\tools\ghidra_12.2_PUBLIC"
                   className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
                 />
@@ -334,7 +452,9 @@ export function AiReadinessDashboard({
                   id="readiness-java-home"
                   type="text"
                   value={javaHome}
-                  onChange={(e) => setJavaHome(e.target.value)}
+                  onChange={(e) =>
+                    setDraftPaths((prev) => ({ ...prev, javaHome: e.target.value }))
+                  }
                   placeholder="e.g. /usr/lib/jvm/jdk-25 or C:\Program Files\Java\jdk-25"
                   className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
                 />
@@ -350,7 +470,9 @@ export function AiReadinessDashboard({
                   id="readiness-hopper-path"
                   type="text"
                   value={hopperPath}
-                  onChange={(e) => setHopperPath(e.target.value)}
+                  onChange={(e) =>
+                    setDraftPaths((prev) => ({ ...prev, hopperPath: e.target.value }))
+                  }
                   placeholder="e.g. /opt/hopper-v4/bin/Hopper"
                   className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
                 />
@@ -488,13 +610,33 @@ export function AiReadinessDashboard({
               </div>
 
               <div className="space-y-1.5">
-                <div className="text-xs font-medium text-slate-700">Raw Validation Transcript</div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-medium text-slate-700">Raw Validation Transcript</div>
+                  {onOpenActivityLog && (
+                    <button
+                      type="button"
+                      onClick={onOpenActivityLog}
+                      className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 whitespace-nowrap"
+                    >
+                      <ScrollText className="w-3.5 h-3.5" />
+                      Full Activity Log
+                    </button>
+                  )}
+                </div>
                 <pre className="p-3 text-[11px] font-mono leading-relaxed text-slate-800 bg-slate-50 border border-slate-200 rounded-md overflow-x-auto max-h-[220px]">
                   <code>{report.validationTranscript}</code>
                 </pre>
               </div>
             </section>
           </div>
+
+          {/* Self-Heal Engine & Dependency Auto-Updater */}
+          <SelfHealPanel
+            onConfigAutoCorrected={() => {
+              setDraftPaths({});
+            }}
+            onToast={onToast}
+          />
 
           {showScriptCode && (
             <CodeArtifactBox
