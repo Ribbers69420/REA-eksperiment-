@@ -165,8 +165,10 @@ export function WorkbenchActivityLog({
     const a = document.createElement('a');
     a.href = url;
     a.download = `rea-workbench-activity-log-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     onToast(`Exported ${entries.length} activity log entries.`);
   };
 

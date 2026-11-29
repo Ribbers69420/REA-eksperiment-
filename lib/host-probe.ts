@@ -1,0 +1,381 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import {
+  mapLinuxDistroId,
+  mapNodePlatformToHostOsId,
+  type ReadinessProbeSnapshot,
+} from '@/lib/readiness-engine';
+
+export interface ProbeOverrides {
+  ghidraPath?: string;
+  javaHome?: string;
+  hopperPath?: string;
+  ghidraHeadlessMaxMem?: string;
+  reaStartupTimeoutMs?: string;
+  reaDecompileTimeoutSec?: string;
+  reaAnalysisProvider?: string;
+}
+
+const NPX_KEY_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
+
+export function sanitizePathInput(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 512) return '';
+  if (/[\0\r\n]/.test(trimmed)) return '';
+  return trimmed;
+}
+
+export function safeReadVersion(bin: string, args: string[]): string | null {
+  try {
+    const out = execFileSync(bin, args, {
+      timeout: 2500,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: false,
+    });
+    return out.trim().split('\n')[0]?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+export function detectLinuxDistroId(): string | undefined {
+  if (process.platform !== 'linux') return undefined;
+  try {
+    if (!fs.existsSync('/etc/os-release')) return undefined;
+    const raw = fs.readFileSync('/etc/os-release', 'utf8');
+    const match = raw.match(/^ID=(.+)$/m);
+    return match?.[1]?.replace(/"/g, '').trim().toLowerCase();
+  } catch {
+    return undefined;
+  }
+}
+
+export function inspectGhidraDirectory(rawDir: string): {
+  exists: boolean;
+  version: string | null;
+  headlessExists: boolean;
+  decompilerExists: boolean;
+} {
+  if (!rawDir) {
+    return { exists: false, version: null, headlessExists: false, decompilerExists: false };
+  }
+  const baseDir = path.resolve(rawDir);
+  try {
+    if (!fs.existsSync(baseDir) || !fs.statSync(baseDir).isDirectory()) {
+      return { exists: false, version: null, headlessExists: false, decompilerExists: false };
+    }
+  } catch {
+    return { exists: false, version: null, headlessExists: false, decompilerExists: false };
+  }
+
+  const propsPath = path.resolve(baseDir, 'Ghidra', 'application.properties');
+  const headlessRel =
+    process.platform === 'win32'
+      ? path.join('support', 'analyzeHeadless.bat')
+      : path.join('support', 'analyzeHeadless');
+  const headlessPath = path.resolve(baseDir, headlessRel);
+
+  const platMap: Record<string, string> = {
+    'win32:x64': path.join('win_x86_64', 'decompile.exe'),
+    'linux:x64': path.join('linux_x86_64', 'decompile'),
+    'linux:arm64': path.join('linux_arm_64', 'decompile'),
+    'darwin:arm64': path.join('mac_arm_64', 'decompile'),
+    'darwin:x64': path.join('mac_x86_64', 'decompile'),
+  };
+  const relDec = platMap[`${process.platform}:${process.arch}`];
+  const decompilerPath = relDec
+    ? path.resolve(baseDir, 'Ghidra', 'Features', 'Decompiler', 'os', relDec)
+    : '';
+
+  const basePrefix = baseDir.endsWith(path.sep) ? baseDir : `${baseDir}${path.sep}`;
+  let version: string | null = null;
+
+  if (propsPath.startsWith(basePrefix) && fs.existsSync(propsPath)) {
+    try {
+      const stat = fs.statSync(propsPath);
+      if (stat.isFile() && stat.size <= 32768) {
+        const text = fs.readFileSync(propsPath, 'utf8');
+        version = text.match(/^application\.version=(.+)$/m)?.[1]?.trim() || null;
+      }
+    } catch {
+      version = null;
+    }
+  }
+
+  const headlessExists = headlessPath.startsWith(basePrefix) && fs.existsSync(headlessPath);
+  const decompilerExists =
+    Boolean(decompilerPath) &&
+    decompilerPath.startsWith(basePrefix) &&
+    fs.existsSync(decompilerPath);
+
+  return { exists: true, version, headlessExists, decompilerExists };
+}
+
+export function inspectJavaHome(rawJavaHome: string): {
+  javaBinExists: boolean;
+  javacBinExists: boolean;
+  javaVersion: string | null;
+} {
+  const isWin = process.platform === 'win32';
+  const javaName = isWin ? 'java.exe' : 'java';
+  const javacName = isWin ? 'javac.exe' : 'javac';
+
+  if (rawJavaHome) {
+    const baseDir = path.resolve(rawJavaHome);
+    const basePrefix = baseDir.endsWith(path.sep) ? baseDir : `${baseDir}${path.sep}`;
+    const javaBin = path.resolve(baseDir, 'bin', javaName);
+    const javacBin = path.resolve(baseDir, 'bin', javacName);
+    const javaBinExists = javaBin.startsWith(basePrefix) && fs.existsSync(javaBin);
+    const javacBinExists = javacBin.startsWith(basePrefix) && fs.existsSync(javacBin);
+    return {
+      javaBinExists,
+      javacBinExists,
+      javaVersion: javaBinExists ? 'Detected in JAVA_HOME' : null,
+    };
+  }
+
+  // Fallback check on system PATH using fixed binary names (no shell)
+  const pathJavaVer = safeReadVersion(javaName, ['-version']);
+  const pathJavacVer = safeReadVersion(javacName, ['-version']);
+  return {
+    javaBinExists: Boolean(pathJavaVer),
+    javacBinExists: Boolean(pathJavacVer),
+    javaVersion: pathJavacVer || pathJavaVer,
+  };
+}
+
+export function inspectHopper(rawHopperPath: string): {
+  exists: boolean;
+  detectedPath: string | null;
+} {
+  const candidates: string[] = [];
+  if (rawHopperPath) candidates.push(path.resolve(rawHopperPath));
+  if (process.platform === 'darwin') {
+    candidates.push(
+      '/Applications/Hopper Disassembler v5.app',
+      '/Applications/Hopper Disassembler v4.app'
+    );
+  } else if (process.platform === 'linux') {
+    candidates.push('/opt/hopper-v4/bin/Hopper', '/usr/local/bin/hopper', '/usr/bin/hopper');
+  }
+
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) {
+        return { exists: true, detectedPath: candidate };
+      }
+    } catch {
+      // Ignore unreadable path
+    }
+  }
+  return { exists: false, detectedPath: null };
+}
+
+export function resolveNpxCacheRoot(): string {
+  const envCache = sanitizePathInput(process.env.npm_config_cache);
+  if (envCache) {
+    return path.resolve(envCache, '_npx');
+  }
+  if (process.platform === 'win32') {
+    const localAppData =
+      sanitizePathInput(process.env.LOCALAPPDATA) || path.join(os.homedir(), 'AppData', 'Local');
+    return path.resolve(localAppData, 'npm-cache', '_npx');
+  }
+  return path.resolve(os.homedir(), '.npm', '_npx');
+}
+
+/**
+ * Safely scans npm's `_npx` cache directory for incomplete Issue #5259 extractions
+ * (for example, broken `rea-agents` or `@modelcontextprotocol/sdk` directories).
+ */
+export function inspectNpxCacheIssues(): {
+  cacheRoot: string;
+  brokenKeys: string[];
+} {
+  const cacheRoot = resolveNpxCacheRoot();
+  const brokenKeys: string[] = [];
+
+  try {
+    if (!fs.existsSync(cacheRoot) || !fs.statSync(cacheRoot).isDirectory()) {
+      return { cacheRoot, brokenKeys };
+    }
+
+    const rootPrefix = cacheRoot.endsWith(path.sep) ? cacheRoot : `${cacheRoot}${path.sep}`;
+    const entries = fs.readdirSync(cacheRoot, { withFileTypes: true });
+
+    for (const entry of entries) {
+      if (!entry.isDirectory() || !NPX_KEY_REGEX.test(entry.name)) continue;
+      const keyDir = path.resolve(cacheRoot, entry.name);
+      if (!keyDir.startsWith(rootPrefix)) continue;
+
+      const pkgJsonPath = path.resolve(keyDir, 'package.json');
+      const nodeModulesPath = path.resolve(keyDir, 'node_modules');
+
+      // Check 1: Empty or missing manifest/node_modules inside an extracted _npx entry
+      if (!fs.existsSync(pkgJsonPath) || !fs.existsSync(nodeModulesPath)) {
+        brokenKeys.push(entry.name);
+        continue;
+      }
+
+      // Check 2: Specifically validate rea-agents and @modelcontextprotocol/sdk integrity (#5259)
+      const reaDir = path.resolve(nodeModulesPath, 'rea-agents');
+      if (fs.existsSync(reaDir)) {
+        const reaPkgJson = path.resolve(reaDir, 'package.json');
+        const mcpSdkPkgJson = path.resolve(
+          nodeModulesPath,
+          '@modelcontextprotocol',
+          'sdk',
+          'package.json'
+        );
+        const mcpSdkDist = path.resolve(
+          nodeModulesPath,
+          '@modelcontextprotocol',
+          'sdk',
+          'dist'
+        );
+        if (
+          !fs.existsSync(reaPkgJson) ||
+          (fs.existsSync(path.resolve(nodeModulesPath, '@modelcontextprotocol', 'sdk')) &&
+            (!fs.existsSync(mcpSdkPkgJson) || !fs.existsSync(mcpSdkDist)))
+        ) {
+          brokenKeys.push(entry.name);
+        }
+      }
+    }
+  } catch {
+    return { cacheRoot, brokenKeys };
+  }
+
+  return { cacheRoot, brokenKeys };
+}
+
+export function repairBrokenNpxCacheEntries(keys: string[]): {
+  repairedKeys: string[];
+  failedKeys: string[];
+  output: string | null;
+} {
+  const repairedKeys: string[] = [];
+  const failedKeys: string[] = [];
+  if (keys.length === 0) {
+    return { repairedKeys, failedKeys, output: null };
+  }
+
+  const cacheRoot = resolveNpxCacheRoot();
+  const rootPrefix = cacheRoot.endsWith(path.sep) ? cacheRoot : `${cacheRoot}${path.sep}`;
+  const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const logs: string[] = [];
+
+  for (const key of keys) {
+    if (!NPX_KEY_REGEX.test(key)) {
+      failedKeys.push(key);
+      continue;
+    }
+
+    let cleaned = false;
+    try {
+      execFileSync(npmBin, ['cache', 'npx', 'rm', key], {
+        timeout: 10000,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        shell: false,
+      });
+      cleaned = true;
+      logs.push(`[NPX #5259] Removed broken _npx cache key "${key}" via "${npmBin} cache npx rm ${key}".`);
+    } catch {
+      // Fallback: safely remove strictly confined directory inside cacheRoot
+      try {
+        const target = path.resolve(cacheRoot, key);
+        if (target.startsWith(rootPrefix) && fs.existsSync(target)) {
+          fs.rmSync(target, { recursive: true, force: true });
+          cleaned = true;
+          logs.push(`[NPX #5259] Removed broken _npx cache directory "${key}" from ${cacheRoot}.`);
+        }
+      } catch {
+        cleaned = false;
+      }
+    }
+
+    if (cleaned) {
+      repairedKeys.push(key);
+    } else {
+      failedKeys.push(key);
+      logs.push(`[NPX #5259] Failed to remove broken _npx cache key "${key}".`);
+    }
+  }
+
+  return {
+    repairedKeys,
+    failedKeys,
+    output: logs.length > 0 ? logs.join('\n') : null,
+  };
+}
+
+export function collectHostProbe(overrides: ProbeOverrides = {}): ReadinessProbeSnapshot {
+  const distroId = detectLinuxDistroId();
+  const hostOsId = mapNodePlatformToHostOsId(process.platform, process.arch);
+  const linuxDistroId = mapLinuxDistroId(distroId);
+
+  const ghidraInstallDir =
+    overrides.ghidraPath || sanitizePathInput(process.env.GHIDRA_INSTALL_DIR);
+  const javaHome = overrides.javaHome || sanitizePathInput(process.env.JAVA_HOME);
+  const hopperPath = overrides.hopperPath || sanitizePathInput(process.env.HOPPER_PATH);
+
+  const ghidraInfo = inspectGhidraDirectory(ghidraInstallDir);
+  const javaInfo = inspectJavaHome(javaHome);
+  const hopperInfo = inspectHopper(hopperPath);
+
+  const procpsCandidates = ['/bin/ps', '/usr/bin/ps', '/run/current-system/sw/bin/ps'];
+  const procpsPath =
+    process.platform === 'linux'
+      ? procpsCandidates.find((p) => fs.existsSync(p)) || null
+      : null;
+
+  const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const npmVersion = safeReadVersion(npmBin, ['--version']);
+  const bunVersion = safeReadVersion('bun', ['--version']);
+
+  return {
+    platform: process.platform,
+    arch: process.arch,
+    osRelease: os.release(),
+    hostOsId,
+    linuxDistroId,
+    nodeVersion: process.version.replace(/^v/, ''),
+    npmVersion,
+    bunVersion,
+    env: {
+      // Security: expose ONLY boolean presence for API keys, never secret material
+      geminiApiKeyPresent: Boolean(
+        process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0
+      ),
+      ghidraInstallDir,
+      javaHome,
+      ghidraHeadlessMaxMem:
+        overrides.ghidraHeadlessMaxMem || sanitizePathInput(process.env.GHIDRA_HEADLESS_MAXMEM),
+      reaStartupTimeoutMs:
+        overrides.reaStartupTimeoutMs || sanitizePathInput(process.env.REA_GHIDRA_STARTUP_TIMEOUT_MS),
+      reaDecompileTimeoutSec:
+        overrides.reaDecompileTimeoutSec ||
+        sanitizePathInput(process.env.REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS),
+      reaAnalysisProvider:
+        overrides.reaAnalysisProvider || sanitizePathInput(process.env.REA_ANALYSIS_PROVIDER),
+      hopperPath,
+    },
+    paths: {
+      ghidraDirExists: ghidraInfo.exists,
+      ghidraVersion: ghidraInfo.version,
+      ghidraHeadlessExists: ghidraInfo.headlessExists,
+      ghidraDecompilerExists: ghidraInfo.decompilerExists,
+      javaBinExists: javaInfo.javaBinExists,
+      javacBinExists: javaInfo.javacBinExists,
+      javaVersion: javaInfo.javaVersion,
+      hopperExists: hopperInfo.exists,
+      hopperDetectedPath: hopperInfo.detectedPath,
+      procpsPath,
+    },
+  };
+}

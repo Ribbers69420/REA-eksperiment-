@@ -1,13 +1,14 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { NextRequest, NextResponse } from 'next/server';
+import { buildReadinessReport } from '@/lib/readiness-engine';
 import {
-  buildReadinessReport,
-  mapLinuxDistroId,
-  mapNodePlatformToHostOsId,
-} from '@/lib/readiness-engine';
+  collectHostProbe,
+  inspectNpxCacheIssues,
+  repairBrokenNpxCacheEntries,
+  safeReadVersion,
+} from '@/lib/host-probe';
 import {
   autoCorrectEnvConfig,
   buildSelfHealReport,
@@ -41,20 +42,6 @@ function readWorkspaceFileSafe(relPath: string): string {
   }
 }
 
-function safeVersion(bin: string, args: string[]): string | null {
-  try {
-    const out = execFileSync(bin, args, {
-      timeout: 2500,
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'pipe'],
-      shell: false,
-    });
-    return out.trim().split('\n')[0]?.trim() || null;
-  } catch {
-    return null;
-  }
-}
-
 function inspectWorkspaceDependencies(): {
   items: DependencyHealthItem[];
   packageManager: 'bun' | 'npm' | 'unknown';
@@ -62,15 +49,17 @@ function inspectWorkspaceDependencies(): {
   const root = path.resolve(process.cwd());
   const rootPrefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
   const pkgRaw = readWorkspaceFileSafe('package.json');
-  const hasBun = fs.existsSync(path.resolve(root, 'bun.lock')) || fs.existsSync(path.resolve(root, 'bun.lockb'));
+  const hasBun =
+    fs.existsSync(path.resolve(root, 'bun.lock')) ||
+    fs.existsSync(path.resolve(root, 'bun.lockb'));
   const hasNpm = fs.existsSync(path.resolve(root, 'package-lock.json'));
   const packageManager: 'bun' | 'npm' | 'unknown' = hasBun
     ? 'bun'
     : hasNpm
     ? 'npm'
-    : safeVersion('bun', ['--version'])
+    : safeReadVersion('bun', ['--version'])
     ? 'bun'
-    : safeVersion(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['--version'])
+    : safeReadVersion(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['--version'])
     ? 'npm'
     : 'unknown';
 
@@ -89,7 +78,6 @@ function inspectWorkspaceDependencies(): {
     ) => {
       if (!entries) return;
       for (const [name, declaredRange] of Object.entries(entries)) {
-        // Strict package name validation before path resolution
         if (!/^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/.test(name)) {
           continue;
         }
@@ -132,9 +120,13 @@ function collectRuntimeHygiene(shouldInstallMissing: boolean): RuntimeHygieneSna
   const usesDeprecatedPcfSoftShadow = /PCFSoftShadowMap/.test(sceneSrc);
 
   let depCheck = inspectWorkspaceDependencies();
+  let npxProbe = inspectNpxCacheIssues();
+  let brokenNpxCacheKeys = npxProbe.brokenKeys;
+  let repairedNpxCacheKeys: string[] = [];
+
   let installAttempted = false;
   let installSucceeded: boolean | null = null;
-  let installOutput: string | null = null;
+  const outputLogs: string[] = [];
 
   const missingCount = depCheck.items.filter((i) => i.status !== 'installed').length;
 
@@ -160,16 +152,30 @@ function collectRuntimeHygiene(shouldInstallMissing: boolean): RuntimeHygieneSna
           shell: false,
         });
         installSucceeded = true;
-        installOutput = `[DEPS] Executed "${bin} ${args.join(' ')}" cleanly.\n${out.trim().slice(0, 600)}`;
+        outputLogs.push(`[DEPS] Executed "${bin} ${args.join(' ')}" cleanly.\n${out.trim().slice(0, 600)}`);
         depCheck = inspectWorkspaceDependencies();
       } catch (err) {
         installSucceeded = false;
-        installOutput = `[DEPS] Automatic dependency install encountered an error: ${
-          err instanceof Error ? err.message.slice(0, 300) : 'Unknown error'
-        }`;
+        outputLogs.push(
+          `[DEPS] Automatic dependency install encountered an error: ${
+            err instanceof Error ? err.message.slice(0, 300) : 'Unknown error'
+          }`
+        );
       }
     } else {
-      installOutput = `[DEPS] Verified all ${depCheck.items.length} declared packages in node_modules via ${depCheck.packageManager} — no missing packages to install.`;
+      outputLogs.push(
+        `[DEPS] Verified all ${depCheck.items.length} declared packages in node_modules via ${depCheck.packageManager} — no missing packages to install.`
+      );
+    }
+
+    if (brokenNpxCacheKeys.length > 0) {
+      const npxFix = repairBrokenNpxCacheEntries(brokenNpxCacheKeys);
+      repairedNpxCacheKeys = npxFix.repairedKeys;
+      if (npxFix.output) outputLogs.push(npxFix.output);
+      npxProbe = inspectNpxCacheIssues();
+      brokenNpxCacheKeys = npxProbe.brokenKeys;
+    } else {
+      outputLogs.push('[NPX #5259] Checked host _npx cache — zero incomplete cache entries detected.');
     }
   }
 
@@ -180,84 +186,29 @@ function collectRuntimeHygiene(shouldInstallMissing: boolean): RuntimeHygieneSna
     packageManager: depCheck.packageManager,
     installAttempted,
     installSucceeded,
-    installOutput,
+    installOutput: outputLogs.length > 0 ? outputLogs.join('\n') : null,
+    brokenNpxCacheKeys,
+    repairedNpxCacheKeys,
   };
 }
 
-function buildQuickReadiness(envInput: PersistedEnvConfigInput) {
+function buildConsistentReadiness(envInput: PersistedEnvConfigInput) {
   const { normalized } = autoCorrectEnvConfig(envInput);
-  const hostOsId = mapNodePlatformToHostOsId(process.platform, process.arch);
-
-  let rawDistro: string | undefined;
-  if (process.platform === 'linux') {
-    try {
-      if (fs.existsSync('/etc/os-release')) {
-        const text = fs.readFileSync('/etc/os-release', 'utf8');
-        rawDistro = text.match(/^ID=(.+)$/m)?.[1]?.replace(/"/g, '').trim().toLowerCase();
-      }
-    } catch {
-      rawDistro = undefined;
-    }
-  }
-
-  const ghidraDir = normalized.ghidraPath || (process.env.GHIDRA_INSTALL_DIR || '').trim();
-  const javaHome = normalized.javaHome || (process.env.JAVA_HOME || '').trim();
-  const hopperPath = normalized.hopperPath || (process.env.HOPPER_PATH || '').trim();
-
-  const ghidraDirExists = Boolean(ghidraDir) && fs.existsSync(path.resolve(ghidraDir));
-  const javaBin = javaHome
-    ? path.resolve(javaHome, 'bin', process.platform === 'win32' ? 'java.exe' : 'java')
-    : '';
-  const javacBin = javaHome
-    ? path.resolve(javaHome, 'bin', process.platform === 'win32' ? 'javac.exe' : 'javac')
-    : '';
-  const javaBinExists = javaBin ? fs.existsSync(javaBin) : Boolean(safeVersion('java', ['-version']));
-  const javacBinExists = javacBin ? fs.existsSync(javacBin) : Boolean(safeVersion('javac', ['-version']));
-  const hopperExists = Boolean(hopperPath) && fs.existsSync(path.resolve(hopperPath));
-  const procpsPath =
-    process.platform === 'linux'
-      ? ['/bin/ps', '/usr/bin/ps'].find((p) => fs.existsSync(p)) || null
-      : null;
-
-  return buildReadinessReport({
-    platform: process.platform,
-    arch: process.arch,
-    osRelease: os.release(),
-    hostOsId,
-    linuxDistroId: mapLinuxDistroId(rawDistro),
-    nodeVersion: process.version.replace(/^v/, ''),
-    npmVersion: safeVersion(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['--version']),
-    bunVersion: safeVersion('bun', ['--version']),
-    env: {
-      geminiApiKeyPresent: Boolean(
-        process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0
-      ),
-      ghidraInstallDir: ghidraDir,
-      javaHome,
-      ghidraHeadlessMaxMem: normalized.ghidraHeadlessMaxMem,
-      reaStartupTimeoutMs: normalized.reaStartupTimeoutMs,
-      reaDecompileTimeoutSec: normalized.reaDecompileTimeoutSec,
-      reaAnalysisProvider: normalized.reaAnalysisProvider,
-      hopperPath,
-    },
-    paths: {
-      ghidraDirExists,
-      ghidraVersion: null,
-      ghidraHeadlessExists: false,
-      ghidraDecompilerExists: false,
-      javaBinExists,
-      javacBinExists,
-      javaVersion: javaBinExists ? 'Detected' : null,
-      hopperExists,
-      hopperDetectedPath: hopperExists ? path.resolve(hopperPath) : null,
-      procpsPath,
-    },
+  const snapshot = collectHostProbe({
+    ghidraPath: normalized.ghidraPath,
+    javaHome: normalized.javaHome,
+    hopperPath: normalized.hopperPath,
+    ghidraHeadlessMaxMem: normalized.ghidraHeadlessMaxMem,
+    reaStartupTimeoutMs: normalized.reaStartupTimeoutMs,
+    reaDecompileTimeoutSec: normalized.reaDecompileTimeoutSec,
+    reaAnalysisProvider: normalized.reaAnalysisProvider,
   });
+  return buildReadinessReport(snapshot);
 }
 
 export async function GET() {
   const hygiene = collectRuntimeHygiene(false);
-  const readiness = buildQuickReadiness({});
+  const readiness = buildConsistentReadiness({});
   const report = buildSelfHealReport({
     action: 'scan',
     readiness,
@@ -303,7 +254,7 @@ export async function POST(req: NextRequest) {
 
     const shouldInstall = action === 'verify_and_install_deps' || action === 'auto_heal_all';
     const hygiene = collectRuntimeHygiene(shouldInstall);
-    const readiness = buildQuickReadiness(envConfigInput);
+    const readiness = buildConsistentReadiness(envConfigInput);
 
     const report = buildSelfHealReport({
       action,

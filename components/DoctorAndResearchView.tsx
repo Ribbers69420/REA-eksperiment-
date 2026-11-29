@@ -13,6 +13,7 @@ import {
   Save,
   Search,
   Stethoscope,
+  Wrench,
   XCircle,
 } from 'lucide-react';
 import { DOCTOR_PRESETS, HOST_OS_OPTIONS, HostOsId } from '@/lib/rea-catalog';
@@ -37,6 +38,11 @@ export function DoctorAndResearchView({
 }) {
   const { user, signInWithGoogle } = useFirebase();
   const [activeTab, setActiveTab] = useState<'doctor' | 'kb' | 'research'>(initialTab);
+  const [kbLaunch, setKbLaunch] = useState<{
+    topicId?: string;
+    npxKey?: string;
+    nonce: number;
+  }>({ nonce: 0 });
 
   // Doctor state
   const [hostOs, setHostOs] = useState<HostOsId>('windows_11_x64');
@@ -219,7 +225,12 @@ export function DoctorAndResearchView({
       </div>
 
       {activeTab === 'kb' ? (
-        <TroubleshootingKbPanel onToast={onSavedToast} />
+        <TroubleshootingKbPanel
+          key={kbLaunch.nonce}
+          initialTopicId={kbLaunch.topicId}
+          initialNpxKey={kbLaunch.npxKey}
+          onToast={onSavedToast}
+        />
       ) : activeTab === 'doctor' ? (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
           <section className="xl:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
@@ -341,40 +352,72 @@ export function DoctorAndResearchView({
                 </p>
               ) : (
                 <div className="space-y-3">
-                  {parsedReport.findings.map((finding, idx) => (
-                    <div
-                      key={idx}
-                      className={`p-3.5 rounded-md border space-y-2 ${
-                        finding.severity === 'error'
-                          ? 'bg-red-50/70 border-red-200'
-                          : finding.severity === 'warning'
-                          ? 'bg-amber-50/70 border-amber-200'
-                          : 'bg-slate-50 border-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                        {finding.severity === 'error' ? (
-                          <XCircle className="w-4 h-4 text-red-700 shrink-0" />
-                        ) : finding.severity === 'warning' ? (
-                          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
-                        ) : (
-                          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                        )}
-                        <span>{finding.title}</span>
-                        <span className="font-mono text-[11px] font-normal text-slate-500">
-                          ({finding.code})
-                        </span>
+                  {parsedReport.findings.map((finding, idx) => {
+                    const npxKeyMatch =
+                      finding.code === 'npx_incomplete_cache_5259'
+                        ? /cache key "([^"]+)"/.exec(finding.detail)
+                        : null;
+                    const extractedNpxKey =
+                      npxKeyMatch?.[1] && npxKeyMatch[1] !== '<REA_CACHE_KEY>'
+                        ? npxKeyMatch[1]
+                        : '';
+
+                    return (
+                      <div
+                        key={idx}
+                        className={`p-3.5 rounded-md border space-y-2 ${
+                          finding.severity === 'error'
+                            ? 'bg-red-50/70 border-red-200'
+                            : finding.severity === 'warning'
+                            ? 'bg-amber-50/70 border-amber-200'
+                            : 'bg-slate-50 border-slate-200'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                            {finding.severity === 'error' ? (
+                              <XCircle className="w-4 h-4 text-red-700 shrink-0" />
+                            ) : finding.severity === 'warning' ? (
+                              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                            ) : (
+                              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                            )}
+                            <span>{finding.title}</span>
+                            <span className="font-mono text-[11px] font-normal text-slate-500">
+                              ({finding.code})
+                            </span>
+                          </div>
+                          {finding.code === 'npx_incomplete_cache_5259' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setKbLaunch({
+                                  topicId: 'npx_5259',
+                                  npxKey: extractedNpxKey,
+                                  nonce: Date.now(),
+                                });
+                                setActiveTab('kb');
+                              }}
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-white bg-slate-900 hover:bg-slate-800 rounded transition-colors whitespace-nowrap shrink-0"
+                            >
+                              <Wrench className="w-3 h-3" />
+                              {extractedNpxKey
+                                ? `Generate #5259 Fix Script (${extractedNpxKey})`
+                                : 'Open #5259 Fix Script'}
+                            </button>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-700 leading-relaxed">{finding.detail}</p>
+                        <ul className="space-y-1 pt-1 border-t border-slate-200/70">
+                          {finding.remediation.map((step, sIdx) => (
+                            <li key={sIdx} className="text-xs font-mono text-slate-800">
+                              {sIdx + 1}. {step}
+                            </li>
+                          ))}
+                        </ul>
                       </div>
-                      <p className="text-xs text-slate-700 leading-relaxed">{finding.detail}</p>
-                      <ul className="space-y-1 pt-1 border-t border-slate-200/70">
-                        {finding.remediation.map((step, sIdx) => (
-                          <li key={sIdx} className="text-xs font-mono text-slate-800">
-                            {sIdx + 1}. {step}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

@@ -29,6 +29,7 @@ import {
   useWorkbenchEnvConfig,
 } from '@/lib/workbench-env-store';
 import { appendWorkbenchActivity } from '@/lib/workbench-activity-store';
+import type { SelfHealReport } from '@/lib/self-heal-engine';
 import { ReadinessTopology3D } from './ReadinessTopology3D';
 import { SelfHealPanel } from './SelfHealPanel';
 import { CodeArtifactBox } from './CodeArtifactBox';
@@ -66,19 +67,25 @@ function StatusBadge({ status }: { status: ReadinessStatus }) {
 }
 
 export function AiReadinessDashboard({
+  initialReport = null,
+  initialSelfHealReport = null,
   onReportUpdated,
+  onSelfHealUpdated,
   onOpenSetupWizard,
   onOpenActivityLog,
   onToast,
 }: {
+  initialReport?: ReadinessReport | null;
+  initialSelfHealReport?: SelfHealReport | null;
   onReportUpdated?: (report: ReadinessReport) => void;
+  onSelfHealUpdated?: (report: SelfHealReport) => void;
   onOpenSetupWizard?: () => void;
   onOpenActivityLog?: () => void;
   onToast: (msg: string) => void;
 }) {
   const persistedEnv = useWorkbenchEnvConfig();
-  const [report, setReport] = useState<ReadinessReport | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [report, setReport] = useState<ReadinessReport | null>(initialReport);
+  const [loading, setLoading] = useState(!initialReport);
   const [runningValidation, setRunningValidation] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -96,13 +103,15 @@ export function AiReadinessDashboard({
   const [selectedToolId, setSelectedToolId] = useState<ExternalToolCheck['id'] | null>(null);
   const [showScriptCode, setShowScriptCode] = useState(false);
   const onReportUpdatedRef = React.useRef(onReportUpdated);
+  const hasInitialReportRef = React.useRef(Boolean(initialReport));
 
   useEffect(() => {
     onReportUpdatedRef.current = onReportUpdated;
   }, [onReportUpdated]);
 
-  // Initial server-side readiness probe honoring persisted Setup Wizard config
+  // Initial server-side readiness probe honoring persisted Setup Wizard config (skipped when cached)
   useEffect(() => {
+    if (hasInitialReportRef.current) return;
     let cancelled = false;
     const initEnv = getWorkbenchEnvConfigSnapshot();
     const hasSavedConfig = Boolean(
@@ -632,6 +641,8 @@ export function AiReadinessDashboard({
 
           {/* Self-Heal Engine & Dependency Auto-Updater */}
           <SelfHealPanel
+            initialReport={initialSelfHealReport}
+            onReportUpdated={onSelfHealUpdated}
             onConfigAutoCorrected={() => {
               setDraftPaths({});
             }}

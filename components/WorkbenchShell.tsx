@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import { OFFLINE_CHECKLIST_STEPS } from '@/lib/win11-workbench';
 import type { ReadinessReport } from '@/lib/readiness-engine';
+import type { SelfHealReport } from '@/lib/self-heal-engine';
 import {
   resetWin11Checklist,
   toggleWin11ChecklistStep,
@@ -122,12 +123,17 @@ export function WorkbenchShell() {
   const activityEntries = useWorkbenchActivityLog();
   const [activeNav, setActiveNav] = useState<NavSectionId>('ai_readiness');
   const [win11SubView, setWin11SubView] = useState<Win11SubView>('winrea_bundle');
-  const [readinessSummary, setReadinessSummary] = useState<{
-    score: number;
-    status: ReadinessReport['overallStatus'];
-  } | null>(null);
+  const [cachedReadinessReport, setCachedReadinessReport] = useState<ReadinessReport | null>(null);
+  const [cachedSelfHealReport, setCachedSelfHealReport] = useState<SelfHealReport | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // Passive runtime error detector recording unexpected client faults to Activity Log
   useEffect(() => {
@@ -184,9 +190,11 @@ export function WorkbenchShell() {
   const checklistDone = OFFLINE_CHECKLIST_STEPS.filter((s) => Boolean(checkedSteps[s.id])).length;
 
   const showToast = (msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((curr) => (curr === msg ? null : curr));
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
     }, 3200);
   };
 
@@ -204,11 +212,15 @@ export function WorkbenchShell() {
   };
 
   const handleReportUpdated = (report: ReadinessReport) => {
-    setReadinessSummary({
-      score: report.overallScore,
-      status: report.overallStatus,
-    });
+    setCachedReadinessReport(report);
   };
+
+  const readinessSummary = cachedReadinessReport
+    ? {
+        score: cachedReadinessReport.overallScore,
+        status: cachedReadinessReport.overallStatus,
+      }
+    : null;
 
   const readinessBadgeClass =
     readinessSummary?.status === 'ready'
@@ -449,7 +461,10 @@ export function WorkbenchShell() {
             >
               {activeNav === 'ai_readiness' && (
                 <AiReadinessDashboard
+                  initialReport={cachedReadinessReport}
+                  initialSelfHealReport={cachedSelfHealReport}
                   onReportUpdated={handleReportUpdated}
+                  onSelfHealUpdated={setCachedSelfHealReport}
                   onOpenSetupWizard={() => handleSelectNav('setup_wizard')}
                   onOpenActivityLog={() => handleSelectNav('activity_log')}
                   onToast={showToast}

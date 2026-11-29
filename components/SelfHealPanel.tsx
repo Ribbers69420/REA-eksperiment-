@@ -21,22 +21,33 @@ import { appendWorkbenchActivity } from '@/lib/workbench-activity-store';
 import { CodeArtifactBox } from './CodeArtifactBox';
 
 export function SelfHealPanel({
+  initialReport = null,
+  onReportUpdated,
   onConfigAutoCorrected,
   onToast,
 }: {
+  initialReport?: SelfHealReport | null;
+  onReportUpdated?: (report: SelfHealReport) => void;
   onConfigAutoCorrected?: () => void;
   onToast: (msg: string) => void;
 }) {
   const envConfig = useWorkbenchEnvConfig();
-  const [report, setReport] = useState<SelfHealReport | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [report, setReport] = useState<SelfHealReport | null>(initialReport);
+  const [loading, setLoading] = useState(!initialReport);
   const [runningAction, setRunningAction] = useState<SelfHealAction | null>(null);
   const [showUpdaterScript, setShowUpdaterScript] = useState(false);
   const [showDepList, setShowDepList] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const onReportUpdatedRef = React.useRef(onReportUpdated);
+  const hasInitialReportRef = React.useRef(Boolean(initialReport));
 
-  // Initial automated self-detection scan on mount using live persisted config
   useEffect(() => {
+    onReportUpdatedRef.current = onReportUpdated;
+  }, [onReportUpdated]);
+
+  // Initial automated self-detection scan on mount using live persisted config (skipped when cached)
+  useEffect(() => {
+    if (hasInitialReportRef.current) return;
     let cancelled = false;
     fetch('/api/self-heal', {
       method: 'POST',
@@ -53,6 +64,7 @@ export function SelfHealPanel({
       .then((data) => {
         if (cancelled) return;
         setReport(data);
+        onReportUpdatedRef.current?.(data);
         setLoading(false);
       })
       .catch((err) => {
@@ -84,6 +96,7 @@ export function SelfHealPanel({
       }
       const durationMs = Math.round(performance.now() - started);
       setReport(data);
+      onReportUpdatedRef.current?.(data);
 
       // Apply normalized auto-corrections back to local storage persistence when fixing
       if (

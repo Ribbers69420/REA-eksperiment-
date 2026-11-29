@@ -37,7 +37,7 @@ export function CodeArtifactBox({
     document.body.appendChild(link);
     link.click();
     link.remove();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const lineCount = code.split('\n').length;

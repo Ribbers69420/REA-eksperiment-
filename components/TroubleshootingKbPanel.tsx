@@ -102,19 +102,26 @@ function CompactCommandSnippet({
 }
 
 export function TroubleshootingKbPanel({
+  initialTopicId,
+  initialNpxKey = '',
   onToast,
 }: {
+  initialTopicId?: string;
+  initialNpxKey?: string;
   onToast: (msg: string) => void;
 }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [openIds, setOpenIds] = useState<Record<string, boolean>>(() => {
+    if (initialTopicId) {
+      return { [initialTopicId]: true };
+    }
     const initial: Record<string, boolean> = {};
     for (const topic of TROUBLESHOOTING_TOPICS) {
       if (topic.defaultOpen) initial[topic.id] = true;
     }
     return initial;
   });
-  const [npxCacheKey, setNpxCacheKey] = useState('');
+  const [npxCacheKey, setNpxCacheKey] = useState(initialNpxKey);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const filteredTopics = useMemo(() => {

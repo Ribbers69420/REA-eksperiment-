@@ -112,7 +112,33 @@ test('buildSelfHealReport detects runtime/dependency issues and scores 100% when
   assert.equal(healthyReport.detectedCount, 0);
   assert.equal(healthyReport.dependenciesMissing, 0);
 
-  const script = generateHostAutoUpdaterScript(healthyReport.normalizedEnvConfig);
+  const script = generateHostAutoUpdaterScript(healthyReport.normalizedEnvConfig, ['9a4f1b2c8e7d3a10']);
   assert.match(script, /execFileSync\(bin, args, \{ stdio: 'inherit', shell: false \}\)/);
+  assert.match(script, /const TARGET_REA_PKG = 'rea-agents@6\.10\.1';/);
+  assert.match(script, /9a4f1b2c8e7d3a10/);
   assert.match(script, /GHIDRA_INSTALL_DIR/);
+
+  const brokenNpxReport = buildSelfHealReport({
+    action: 'scan',
+    readiness: cleanReadiness,
+    hygiene: {
+      hasAllowedDevOrigins: true,
+      usesDeprecatedPcfSoftShadow: false,
+      packageDependencies: [],
+      packageManager: 'npm',
+      installAttempted: false,
+      installSucceeded: null,
+      installOutput: null,
+      brokenNpxCacheKeys: ['9a4f1b2c8e7d3a10'],
+    },
+    envConfigInput: { targetOs: 'windows_11_x64' },
+    timestampIso: '2026-11-28T15:00:00.000Z',
+  });
+  assert.equal(brokenNpxReport.detectedCount, 1);
+  assert.ok(
+    brokenNpxReport.issues.some(
+      (i) => i.id === 'npx_incomplete_cache_5259' && i.status === 'detected' && i.detectedSymptom.includes('9a4f1b2c8e7d3a10')
+    )
+  );
+  assert.match(brokenNpxReport.autoUpdaterScript, /9a4f1b2c8e7d3a10/);
 });

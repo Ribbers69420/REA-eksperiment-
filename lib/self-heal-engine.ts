@@ -71,6 +71,8 @@ export interface RuntimeHygieneSnapshot {
   installAttempted: boolean;
   installSucceeded: boolean | null;
   installOutput: string | null;
+  brokenNpxCacheKeys?: string[];
+  repairedNpxCacheKeys?: string[];
 }
 
 export interface SelfHealReport {
@@ -244,7 +246,10 @@ export function autoCorrectEnvConfig(
   };
 }
 
-export function generateHostAutoUpdaterScript(config: NormalizedEnvConfig): string {
+export function generateHostAutoUpdaterScript(
+  config: NormalizedEnvConfig,
+  brokenNpxKeys: string[] = []
+): string {
   const ghidraDir =
     config.ghidraPath ||
     (config.targetOs === 'windows_11_x64'
@@ -255,11 +260,12 @@ export function generateHostAutoUpdaterScript(config: NormalizedEnvConfig): stri
     (config.targetOs === 'windows_11_x64'
       ? 'C:\\Program Files\\Java\\jdk-25'
       : '/usr/lib/jvm/jdk-25');
+  const safeKeys = brokenNpxKeys.filter((k) => /^[a-zA-Z0-9_-]{4,64}$/.test(k));
 
   return `#!/usr/bin/env node
 /**
  * REA Workbench Self-Heal & Dependency Auto-Updater (rea-self-heal.mjs)
- * Verifies Node.js semver, installs/updates ${REA_LATEST_PIN}, repairs stale npx caches,
+ * Verifies Node.js semver, installs/updates rea-agents@${REA_LATEST_PIN}, repairs stale npx #5259 caches,
  * and validates Ghidra / JDK / Hopper host paths without shell injection.
  */
 import { execFileSync } from 'node:child_process';
@@ -267,7 +273,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-const TARGET_REA_PKG = '${REA_LATEST_PIN}';
+const TARGET_REA_PKG = 'rea-agents@${REA_LATEST_PIN}';
+const BROKEN_NPX_KEYS = ${JSON.stringify(safeKeys)};
 const CONFIG = ${JSON.stringify(
     {
       GHIDRA_INSTALL_DIR: ghidraDir,
@@ -301,6 +308,15 @@ if (!nodeOk) {
 }
 
 const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+for (const key of BROKEN_NPX_KEYS) {
+  console.log('[REA Self-Heal] Pruning incomplete _npx #5259 cache key:', key);
+  try {
+    runSafe(npmBin, ['cache', 'npx', 'rm', key]);
+  } catch {
+    console.warn('[WARN] Could not prune _npx cache key via npm cache npx rm:', key);
+  }
+}
+
 console.log('[REA Self-Heal] Installing / updating', TARGET_REA_PKG);
 runSafe(npmBin, ['install', '-g', TARGET_REA_PKG]);
 
@@ -409,7 +425,49 @@ export function buildSelfHealReport(params: {
     });
   }
 
-  // 4. Persisted environment configuration anomalies
+  // 4. Incomplete npm _npx cache entries (Issue #5259)
+  const brokenNpx = hygiene.brokenNpxCacheKeys ?? [];
+  const repairedNpx = hygiene.repairedNpxCacheKeys ?? [];
+  if (brokenNpx.length > 0) {
+    issues.push({
+      id: 'npx_incomplete_cache_5259',
+      severity: 'critical',
+      category: 'dependency',
+      title: `Incomplete npm _npx Cache Entry (#5259 · ${brokenNpx.length} Key)`,
+      detectedSymptom: `Damaged _npx cache key(s) detected: ${brokenNpx.join(', ')}. Running npm cache verify will not restore extracted files.`,
+      autoFixable: true,
+      fixAction: `Run npm cache npx rm ${brokenNpx[0]} and reinstall rea-agents@${REA_LATEST_PIN}`,
+      status: 'detected',
+      remediationNote:
+        'Click "Verify & Install Deps" or "Auto-Detect & Fix All" to safely remove only the broken _npx key(s), preserving all REA configs and Evidence.',
+    });
+  } else if (repairedNpx.length > 0) {
+    issues.push({
+      id: 'npx_incomplete_cache_5259',
+      severity: 'info',
+      category: 'dependency',
+      title: `Repaired Incomplete npm _npx Cache (#5259)`,
+      detectedSymptom: `Removed broken _npx cache key(s): ${repairedNpx.join(', ')}.`,
+      autoFixable: true,
+      fixAction: 'npm cache npx rm <key>',
+      status: 'fixed',
+      remediationNote: 'Incomplete _npx cache key(s) were pruned cleanly without touching Evidence or MCP configs.',
+    });
+  } else {
+    issues.push({
+      id: 'npx_cache_hygiene_5259',
+      severity: 'info',
+      category: 'dependency',
+      title: 'npm _npx Cache Integrity (#5259 Guard)',
+      detectedSymptom: 'Zero incomplete extracted _npx cache entries detected on the server.',
+      autoFixable: true,
+      fixAction: 'Inspect _npx cache subdirectories',
+      status: 'fixed',
+      remediationNote: 'Prefer global npm install or direct scripts/rea.mjs execution on Windows 11.',
+    });
+  }
+
+  // 5. Persisted environment configuration anomalies
   if (correctionResult.corrections.length > 0) {
     for (const c of correctionResult.corrections) {
       issues.push({
@@ -426,7 +484,7 @@ export function buildSelfHealReport(params: {
     }
   }
 
-  // 5. External native tool readiness issues (Node.js, Ghidra, JDK, Hopper, Supervisor)
+  // 6. External native tool readiness issues (Node.js, Ghidra, JDK, Hopper, Supervisor)
   for (const tool of readiness.toolChecks) {
     if (tool.status === 'ready' || tool.status === 'unsupported') continue;
     issues.push({
@@ -450,18 +508,22 @@ export function buildSelfHealReport(params: {
   ).length;
   const dependenciesMissing = hygiene.packageDependencies.length - dependenciesHealthy;
 
-  // Weighted health score combining runtime hygiene, dependencies, and host readiness
+  // Weighted health score combining runtime hygiene, dependencies, _npx hygiene, and host readiness
   const hygienePoints =
     (hygiene.hasAllowedDevOrigins ? 20 : 0) +
     (!hygiene.usesDeprecatedPcfSoftShadow ? 20 : 0) +
-    (dependenciesMissing === 0 ? 30 : Math.max(0, 30 - dependenciesMissing * 10)) +
+    (dependenciesMissing === 0 ? 30 : Math.max(0, 30 - dependenciesMissing * 10)) -
+    (brokenNpx.length > 0 ? 15 : 0) +
     Math.round(readiness.overallScore * 0.3);
 
   const healthScore = Math.max(0, Math.min(100, hygienePoints));
   const overallStatus: ReadinessStatus =
     healthScore >= 85 ? 'ready' : healthScore >= 55 ? 'warning' : 'missing';
 
-  const autoUpdaterScript = generateHostAutoUpdaterScript(correctionResult.normalized);
+  const autoUpdaterScript = generateHostAutoUpdaterScript(
+    correctionResult.normalized,
+    brokenNpx
+  );
 
   const logLines = [
     `[REA Self-Heal Engine] ${timestamp} · Action: ${action}`,
