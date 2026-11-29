@@ -1,0 +1,1585 @@
+### REA Native Workbench — Milestone 2 Technical Design Review
+
+Min vurdering: Gemini har valgt den rigtige arkitektoniske retning. Milestone 2 bør videreføres, men acceptkriterierne og den tekniske afgrænsning skal skærpes, inden hele planen implementeres.
+
+Den væsentligste forbedring fra den første plan til Milestone 2 er overgangen fra et funktionsorienteret workbench til et evidensbaseret, reproducerbart eksperimentelt miljø. Det er ikke længere tilstrækkeligt, at en funktion eksisterer i brugergrænsefladen. Den skal kunne udføres, måles, dokumenteres og verificeres uden for brugergrænsefladen.
+
+Det er særligt vigtigt, når projektet kombinerer reverse engineering, lokal AI-inference, weight-space programming, QLoRA og Recursive Self-Improvement (RSI). De forskellige discipliner har forskellige kriterier for, hvad der udgør et verificeret resultat.
+
+### 1\. Projektets aktuelle tilstand på GitHub
+
+Jeg har fået adgang til repository gennem GitHub-integrationen og identificeret følgende revisionspunkt:
+
+[Ribbers69420/REA-eksperiment-](https://github.com/Ribbers69420/REA-eksperiment-?utm_source=chatgpt.com)
+
+Public repository · Branch: main
+
+Seneste commit ved opslaget
+
+chore(deps): add tsx and update readiness types
+
+29\. november 2026, kl. 13.13 dansk tid
+
+f66fb22f8ba2dcbde8fe06471cdedd8def37f546
+
+[Se den konkrete commit](https://github.com/Ribbers69420/REA-eksperiment-/commit/f66fb22f8ba2dcbde8fe06471cdedd8def37f546?utm_source=chatgpt.com)
+
+Rapporteret bestået
+
+### 6
+
+Rapporteret fejlet
+
+### 0
+
+Ikke udført
+
+### 4
+
+Kilde: repositoryets eksisterende verification-report.json. Ikke en ny testkørsel udført af mig.
+
+Jeg har læst repositoryets filtræ samt centrale implementeringsfiler og sammenholdt dem med begge vedhæftede planer.
+
+| Komponent                    | Observeret status                                     |
+| ---------------------------- | ----------------------------------------------------- |
+| Next.js/TypeScript Workbench | Implementeret kodegrundlag                            |
+| SHA-256 streaming            | Implementeret med regressionstests                    |
+| Read-only host verification  | Implementeret                                         |
+| Attestation State System     | Implementeret                                         |
+| MCP stdio handshake          | Rapporteret bestået                                   |
+| Offline dokumentationskorpus | Endnu ikke fuldt lokalt bundtet                       |
+| Web Crypto parity engine     | Planlagt udvidelse                                    |
+| Electron .exe og NSIS        | Ikke fundet som selvstændig implementering i filtræet |
+| Atomic rollback engine       | Planlagt                                              |
+| Controlled Weight-Space Lab  | Planlagt                                              |
+| Frozen-Holdout RSI           | Planlagt                                              |
+| Dual-Track Audit Ledger      | Planlagt udvidelse                                    |
+
+Det eksisterende [verification-report.json](https://github.com/Ribbers69420/REA-eksperiment-/blob/f66fb22f8ba2dcbde8fe06471cdedd8def37f546/verification-report.json?utm_source=chatgpt.com) dokumenterer resultater fra en Linux x64-vært med gVisor og Node.js. Ghidra, JDK, Hopper og Windows-installationspakken er eksplicit markeret som `SKIPPED`.
+
+Det er vigtigt: Projektet har et reelt implementeret fundament, men det er endnu ikke dokumenteret som en fuldt fungerende native Windows-applikation.
+
+### 2\. De vigtigste fund i Milestone 2-planen
+
+Jeg har identificeret nogle konkrete uoverensstemmelser gennem opslag i projektets kildekode, det originale REA-repository, Qwens modelkonfiguration og den videnskabelige dokumentation.
+
+P0 — Frozen holdout er ikke det samme som et isoleret holdout
+
+`Object.freeze()` beskytter mod visse ændringer af JavaScript-objekter, men forhindrer ikke informationslækage, læsning eller iterativ overtilpasning til evalueringsdata. Det er en metodologisk fejl i RSI-planen.
+
+P0 — SHA-256 er ikke en digital signatur
+
+Rollback-planen omtaler validering af signaturer, men beskriver primært hashvalidering. En angriber, der kan udskifte både fil og manifest, kan også beregne nye hashes. Autenticitet kræver en separat tillidsmekanisme.
+
+P0 — Forkert identifikation af dokumentationsfiler
+
+Jeg har selv sammenlignet det originale REA-manifest med workbenchens katalog. Antallet stemmer, men tre af de fire angivne tag-only-filer i Milestone 2-planen er forkerte.
+
+P1 — Qwen3.8-27B kræver en hybridarkitektonisk hukommelsesmodel
+
+Modellen har både linear attention og full attention. En generisk Transformer-baseret KV-cache-beregner vil derfor ikke give en retvisende hukommelsesprofil.
+
+P1 — QLoRA, direkte weight editing og RSI skal behandles som forskellige eksperimenter
+
+De kan benytte den samme infrastruktur, men resultaterne kan ikke bruges som indbyrdes beviser for hinandens effektivitet.
+
+P1 — Windows atomic rollback kræver native crash-recovery-tests
+
+En vellykket simulation i et midlertidigt Linux-filsystem dokumenterer ikke tilsvarende adfærd under Windows, NTFS, fillåsning eller afbrudte installationsprocesser.
+
+### Dokumentationskorpus: Resultatet af min egen kontrol
+
+Jeg hentede det originale `documentation.ts` fra upstream REA og sammenlignede dets `source`-felter programmatisk med workbenchens `rea-repo-docs-data.ts`.
+
+Observeret ved programmatisk sammenligning af de to kildekataloger. Diagrammets arealer er illustrative.
+
+De faktiske fire tag-only-paths er:
+
+* `design/limits-and-recovery.md`
+
+* `design/rea-limit-inventory.md`
+
+* `development/roadmap.md`
+
+* `capability-composition.md`
+
+Derudover har jeg verificeret en vigtig forskel mellem de forskellige Git-identifikatorer:
+
+| Git-objekttype              | Verificeret SHA                          |
+| --------------------------- | ---------------------------------------- |
+| Upstream release commit     | 8bb01b514ac766c0c3ecc8f362bd38186eaec9c2 |
+| Git tree                    | cbd9a4929a80005042c88902d04c4f72da2d3ec9 |
+| Documentation manifest blob | a0e9e34d39afd67238a1732901a703c00c665375 |
+
+Gemini har altså fundet en korrekt Git-object-identifikator i planen, men den identificerer dokumentationsmanifestets blob, ikke hele repositoryets revision.
+
+Kilder: [Originalt REA-manifest](https://github.com/morluto/rea/blob/8bb01b514ac766c0c3ecc8f362bd38186eaec9c2/docs/.vitepress/documentation.ts?utm_source=chatgpt.com) · [Workbench-katalog](https://github.com/Ribbers69420/REA-eksperiment-/blob/f66fb22f8ba2dcbde8fe06471cdedd8def37f546/lib/rea-repo-docs-data.ts?utm_source=chatgpt.com)
+
+### Qwen3.8-27B: Kontrol af den faktiske modelarkitektur
+
+Jeg har åbnet Qwens officielle `config.json`, som bekræfter følgende arkitektur:
+
+### Qwen3.8-27B
+
+Hybrid attention architecture
+
+Hidden layers
+
+### 64
+
+Hidden size
+
+### 5.120
+
+KV heads
+
+### 4
+
+Linear attention
+
+48 layers
+
+■ Linear attention
+
+■ Full attention · 16 layers
+
+Attention heads
+
+24
+
+Head dimension
+
+256
+
+Maximum position embeddings
+
+262.144
+
+Kilde: Qwen/Qwen3.8-27B/config.json. Fordelingen 48/16 er udledt af konfigurationens layer_types og full_attention_interval.
+
+Den planlagte VRAM-beregner skal tage højde for både den konventionelle KV-cache og de øvrige attention-lags recurrent state. Den skal desuden skelne mellem inferens, træning og modelkonvertering. huggingface.co +1
+
+### 3\. Direkte teknisk feedback til Google Gemini
+
+Nedenstående er skrevet på engelsk, så det kan indsættes direkte i Google AI Studio sammen med den eksisterende engelsksprogede implementeringsplan.
+
+# REA Native Workbench
+## Milestone 2 — Independent Technical Architecture Review & Implementation Recommendations
+
+**Reviewer:** OpenAI GPT-6.2
+**Review date:** 2026-11-29
+**Target:** Google Gemini / Google AI Studio development agent
+**Repository:** https://github.com/Ribbers69420/REA-eksperiment-
+**Reviewed baseline:** `f66fb22f8ba2dcbde8fe06471cdedd8def37f546`
+
+**Overall disposition: PROCEED WITH REQUIRED REVISIONS.**
+
+The Milestone 2 architecture represents a substantial improvement over the previous feature-expansion plan. Its separation of empirical verification, architectural implementation, offline provenance, and controlled AI experimentation is the correct direction.
+
+Preserve the five existing engineering pillars. Do not replace the workbench, remove its existing functionality, simplify the research objectives, or initiate unrelated architectural rewrites.
+
+The following recommendations are intended to strengthen the implementation, not reduce its ambition.
+
+---
+
+## 1. Preserve and establish the Milestone 1 baseline
+
+Before implementing new features:
+
+- Establish the reviewed commit as a recoverable baseline.
+- Create a dedicated Milestone 2 development branch or equivalent recoverable checkpoint.
+- Run the existing unit tests, verification suite, TypeScript checks, lint checks and production build independently.
+- Save complete test output, exit codes, runtime versions, dependency lockfile identity and commit SHA.
+- Preserve all existing regression tests.
+- Record any failed or skipped checks before making changes.
+
+The repository currently contains a verification report documenting six passed checks, zero failed checks and four skipped checks on a Linux x64 gVisor environment.
+
+The plan's reported 58/58 unit-test result must be independently reproduced rather than inherited as a verified fact.
+
+Do not convert skipped host checks into successful capability claims.
+
+The reviewed repository contains Next.js standalone output configuration, but no complete Electron packaging implementation was found in the inspected file tree.
+
+Treat these as different milestones.
+
+---
+
+## 2. M2.1 — Cryptographic provenance and identity engine
+
+### Required corrections
+
+`crypto.subtle.digest()` provides native cryptographic hashing, but hardware acceleration is implementation-dependent and must not be presented as guaranteed.
+
+Web Crypto does not provide streaming SHA-256 through its standard digest interface.
+
+Select the hashing engine according to runtime availability, memory budget, input size and execution environment.
+
+Do not allocate an entire multi-gigabyte model or evidence file merely to cross-verify its digest.
+
+### Evidence identity
+
+Preserve the distinction between:
+
+- Full-file SHA-256.
+- Inspected-window SHA-256.
+- User-supplied digest.
+- Independently recomputed digest.
+- Cross-engine verified digest.
+- Cryptographic signature verification.
+
+The current static analyzer accepts a supplied full-file digest. A correctly formatted supplied digest is not equivalent to an independently verified digest.
+
+Use the complete SHA-256 value as canonical artifact identity. Retain shortened `ev-` identifiers for compatibility or display purposes, with collision handling.
+
+### Suggested verification record
+
+Each verification event should record:
+
+- Input artifact identity.
+- Actual byte length.
+- Bytes processed.
+- Hash scope.
+- Requested and executed engine.
+- Independent verification engine, where applicable.
+- Expected and observed digest.
+- Execution duration.
+- Verification status.
+- Failure reason.
+- Software revision and run identifier.
+
+Avoid relying on a single `crossVerified: boolean` to communicate all provenance states.
+
+### Required tests
+
+Extend the existing SHA-256 tests with:
+
+- Empty input.
+- Standard NIST known-answer vectors.
+- SHA-256 padding boundaries around 55, 56, 63, 64 and 65 bytes.
+- The existing 4,097-byte and 70,000-byte divergence pairs.
+- Seeded random chunk boundaries.
+- Non-zero-offset typed-array views.
+- Cancelled or interrupted stream processing.
+- Truncated and corrupt streams.
+- Web Crypto unavailable.
+- Explicitly insufficient memory.
+- Concurrent hashing operations.
+- Large-file bounded-memory execution.
+
+A parity test demonstrates agreement for tested inputs, not mathematical proof of correctness for every possible input.
+
+### Existing implementation concern
+
+`app/api/inspect-hash/route.ts` currently reads request bodies into memory before completing its upload-size checks.
+
+Enforce transport-level and streaming body limits before unrestricted allocation. Validate base64 encoding and decoded size.
+
+The browser's local evidence workflow must not upload evidence files to remote servers without explicit authorization.
+
+---
+
+## 3. M2.2 — Dual-track audit and external verification
+
+The proposed separation between Track A and Track B is correct and should be preserved.
+
+However, distinguish historical evidence from current live verification.
+
+### Track A: Measured verification evidence
+
+Store immutable run records containing:
+
+- Run ID.
+- Repository commit.
+- Working-tree state.
+- Dependency lockfile hash.
+- Host operating system and architecture.
+- Executed command or function.
+- Input artifacts.
+- Actual output artifacts.
+- Exit code.
+- Start/end timestamps.
+- Duration.
+- Verification status.
+- Exact reason for failures or skipped checks.
+
+The current verification report contains hashes of some outputs, but a hash alone does not make those outputs independently inspectable.
+
+Persist the actual output artifacts alongside their hashes.
+
+### Track B: Architectural milestone ledger
+
+Keep the engineering history separate from empirical proof.
+
+Recommended lifecycle:
+
+- PLANNED
+- IMPLEMENTED
+- UNIT_TESTED
+- INTEGRATION_TESTED
+- HOST_VERIFIED
+- BLOCKED
+- FAILED
+- SUPERSEDED
+
+Retain the existing six-state host attestation taxonomy. Do not collapse host attestation and engineering lifecycle into one status system.
+
+### External verification
+
+Create a standalone verification CLI that does not depend on the workbench UI or AI interpretation.
+
+It should validate exported manifests and associated evidence, reject altered artifacts, identify missing evidence, and report exactly which claims can or cannot be reproduced.
+
+Use canonical serialization or clearly specified byte-level hashing rules. Avoid circular integrity footers that implicitly include their own hash.
+
+A human-readable Markdown or HTML report should reference the canonical machine-readable manifest rather than becoming a separate source of truth.
+
+Escape untrusted content in standalone HTML exports.
+
+### Acceptance gate
+
+A third party must be able to inspect the exported evidence package without Gemini, Firebase or the REA dashboard.
+
+Changing an artifact must cause verification to fail.
+
+A historical successful run must never automatically become a current successful run.
+
+---
+
+## 4. M2.3 — Offline REA corpus reconciliation
+
+Independent source comparison confirms the proposed guide-set cardinalities:
+
+- Upstream manifest: 129 unique source paths.
+- Extended workbench catalog: 156 unique source paths.
+- Intersection: 125 paths.
+- Upstream-only: 4 paths.
+- Extended-only: 31 paths.
+- Guide union: 160 paths.
+
+However, the implementation plan lists incorrect examples of the upstream-only paths.
+
+The actual upstream-only paths are:
+
+- `design/limits-and-recovery.md`
+- `design/rea-limit-inventory.md`
+- `development/roadmap.md`
+- `capability-composition.md`
+
+These were obtained by programmatically comparing the actual source fields in the upstream manifest and workbench catalog.
+
+### Correct Git provenance
+
+The upstream tag `rea-agents-6.10.1` resolves to:
+
+Commit:
+`8bb01b514ac766c0c3ecc8f362bd38186eaec9c2`
+
+Tree:
+`cbd9a4929a80005042c88902d04c4f72da2d3ec9`
+
+Documentation manifest blob:
+`a0e9e34d39afd67238a1732901a703c00c665375`
+
+Do not use the manifest blob hash as the repository revision.
+
+Pin original source retrieval to the commit SHA instead of relying exclusively on a mutable tag reference.
+
+### Required corpus design
+
+Generate the corpus manifest programmatically.
+
+Do not hardcode the final reconciliation counts as the implementation's source of truth.
+
+Record each document's:
+
+- Canonical source path.
+- Set membership.
+- Source repository.
+- Source commit.
+- Git blob identity.
+- Original content SHA-256.
+- Original byte length.
+- Local storage path.
+- License and attribution.
+- Original, transformed, or generated classification.
+- Availability status.
+- Verified replacement or alias, where applicable.
+
+An extended-only catalog entry is not automatically proof that an original document exists at the pinned upstream commit. Check each physical source independently.
+
+Never replace missing originals with generated text while claiming original provenance.
+
+Preserve original bytes separately from rendered or normalized Markdown.
+
+The existing repository allowlist also includes root-level documentation. Account for these independently from guide and managed-skill counts.
+
+Include the upstream MIT license and required copyright notice in redistributed documentation bundles.
+
+### Current repository integration
+
+`app/api/rea-docs/route.ts` is currently network-first and returns an explicit missing-original response when upstream retrieval fails.
+
+Preserve its honest missing-original behavior while introducing a local-first verified corpus loader.
+
+The current Markdown normalization code should also be audited for links pointing to `main` instead of the pinned revision.
+
+### Acceptance tests
+
+Run the complete offline corpus test with outbound network access actually denied.
+
+Verify file existence, digest, byte length, rendering, internal link resolution and provenance classification.
+
+Include referenced images and other required assets in the offline audit.
+
+A simulated offline flag alone is not sufficient evidence of air-gapped operation.
+
+---
+
+## 5. M2.4 — Native Windows desktop packaging and transactional recovery
+
+Keep Electron as the desktop integration layer. Avoid unnecessarily rewriting the existing Next.js application.
+
+### Recommended architecture
+
+Separate:
+
+1. Electron renderer and existing workbench UI.
+2. Electron main process and restricted preload interface.
+3. Local Next.js runtime.
+4. Authorized native toolchain processes.
+5. Independent release updater and recovery supervisor.
+6. Persistent user evidence and archive storage.
+
+Package the actual Next.js standalone server, required static assets, public assets, runtime dependencies and necessary native components.
+
+The presence of `output: 'standalone'` is useful but does not establish a complete distributable desktop application.
+
+### Offline build versus offline operation
+
+Define separate acceptance gates for:
+
+- Building without internet access from a prepared dependency cache.
+- Installing without internet access.
+- Starting without internet access.
+- Running supported local functionality without internet access.
+- Optional offline toolchain provisioning.
+
+Removing Google Fonts dependencies is necessary, but not sufficient.
+
+Audit the Firebase initialization path, remote image configuration, provider initialization, package-manager downloads, runtime assets and native toolchain dependencies.
+
+Use a versioned offline dependency manifest with an SBOM and redistribution-license records.
+
+Choose and document one authoritative package-manager/lockfile workflow. The reviewed repository contains `bun.lock`, while its verification commands use npm scripts.
+
+### Electron security requirements
+
+Enable context isolation, renderer sandboxing and disabled Node integration.
+
+Expose narrow, typed, schema-validated IPC capabilities rather than generic process execution or unrestricted filesystem APIs.
+
+Validate IPC senders.
+
+Prevent untrusted navigation and arbitrary external window creation.
+
+Restrict local backend connections to loopback and protect privileged routes with a process-scoped authorization mechanism.
+
+Treat inspected documents, model output, imported plugins, and binary-derived strings as untrusted data.
+
+Existing mutation-capable routes such as `/api/self-heal` and `/api/runtime-env` require explicit authorization-boundary review before they become native desktop capabilities.
+
+Do not rely on Firebase database rules to protect unrelated local HTTP endpoints.
+
+### Integrity versus authenticity
+
+SHA-256 validates consistency against an expected digest.
+
+It does not establish that an update originated from a trusted publisher.
+
+Introduce an authenticated update manifest, using an appropriate detached digital signature and a trusted verification key.
+
+Keep signing keys outside the distributed application.
+
+Reject unauthorized, modified, incompatible or unexpectedly downgraded releases.
+
+### Transactional rollback
+
+Do not overwrite the running executable.
+
+Use versioned release directories, an independently recoverable active-release pointer and a persisted update journal.
+
+Suggested lifecycle:
+
+`STAGED → VERIFIED → ACTIVATION_PENDING → HEALTH_CHECKING → COMMITTED`
+
+Failure transitions must enter a recoverable rollback state.
+
+Ensure durable journal writes, idempotent recovery, protection against concurrent updates and preservation of the last known-good release.
+
+User archives must live outside replaceable application release directories.
+
+Archive schema migrations must have independent backup and rollback procedures.
+
+### Required native verification
+
+Test on an actual Windows 11 environment.
+
+Include:
+
+- Installation without network.
+- Launch on a clean non-administrator account.
+- Locked executable files.
+- Concurrent update attempts.
+- Invalid signatures.
+- Corrupted release files.
+- Insufficient disk space.
+- Termination during each update transition.
+- Interrupted archive migration.
+- Failed post-update health checks.
+- Repeated recovery after an interrupted rollback.
+- Preservation of user archive hashes.
+
+A Linux filesystem simulation should be labeled as a simulation.
+
+A Windows release must not be declared verified until the Windows-specific tests have executed successfully.
+
+Replace unconditional zero-corruption guarantees with precise, tested recovery properties and documented limitations.
+
+---
+
+## 6. M2.5 — Controlled Weight-Space Laboratory
+
+Preserve the existing Qwen3.5-0.8B and Qwen3.8-27B research scope.
+
+Do not substitute different models simply because they are easier to integrate.
+
+The critical requirement is to separate the mathematical, empirical and optimization experiments.
+
+### Experiment A: Deterministic tensor algebra
+
+Implement the LoRA update:
+
+`ΔW = (α/r)BA`
+
+`W′ = W₀ + ΔW`
+
+Verify dimensions, numeric precision, matrix multiplication, reconstruction, rank constraints and error metrics.
+
+Compare the TypeScript implementation against an independent numerical reference such as NumPy or PyTorch.
+
+Test zero matrices, identity matrices, rank-deficient matrices, non-square matrices, invalid dimensions, NaN/Infinity rejection and extreme numeric magnitudes.
+
+Label approximate spectral calculations as approximations.
+
+Implement the NF4 codebook, block-wise normalization and quantization metadata explicitly.
+
+If the implementation only simulates NF4 quantization, label it `NF4_SIMULATION`.
+
+A TypeScript LoRA merge and quantization demonstration is not equivalent to actual QLoRA training.
+
+QLoRA requires gradient-based adapter training through a frozen quantized model.
+
+Reference: Dettmers et al., QLoRA, https://arxiv.org/abs/2305.14314
+
+### Experiment B: Empirical weight-space programming reproduction
+
+Use the Qwen3.5-0.8B base and edited checkpoints to reproduce the Takehi et al. experiment.
+
+The author-associated checkpoint is available at:
+
+https://huggingface.co/RikiyaT/Qwen3.5-0.8B-weight-space-programming
+
+The plan references `ssn/Qwen3.5-0.8B-weight-space-programming`, which was not independently resolved during this review. Do not treat a mirror as identical to the research checkpoint without comparing its revision and tensor identities.
+
+Pin:
+
+- Model revisions.
+- Safetensors shard identities.
+- Tokenizer and chat template.
+- Model configuration.
+- Inference runtime and version.
+- Quantization configuration.
+- Hardware profile.
+- Benchmark dataset revision.
+- Evaluation implementation.
+
+Extend the DecodingContract with top-k, repetition/presence penalties, stop tokens, chat-template options, prompt formatting and effective context length.
+
+Log truncation and termination reasons separately from answer correctness.
+
+Use paired evaluation of identical prompts under identical decoding conditions.
+
+Include deterministic and sampling-based evaluations. Record seeds where supported, while recognizing that a seed alone does not guarantee reproducibility across different hardware and backends.
+
+Report accuracy, truncation rate, invalid response rate, generated tokens, latency and resource usage separately.
+
+### Scientific interpretation
+
+The Takehi experiment is particularly relevant because part of its observed improvement concerns reasoning-loop behavior.
+
+Do not interpret reduced repetition or fewer truncated responses as proof of a general increase in reasoning ability.
+
+Test the mechanism and behavioral improvement as separate claims.
+
+Include at least:
+
+- A baseline checkpoint.
+- The published edited checkpoint.
+- A no-op editing control.
+- A suitable independently defined control edit.
+- Evaluations beyond the optimization task.
+
+Published results, locally reproduced results and workbench-generated experiments must have different provenance labels.
+
+Reference:
+https://rikiyat.github.io/blog/weight-space-programming/
+
+### Experiment C: Qwen3.8-27B architecture and scaling profile
+
+The actual model configuration confirms:
+
+- 64 hidden layers.
+- Hidden dimension 5120.
+- 24 attention heads.
+- 4 key/value heads.
+- Head dimension 256.
+- Full attention every fourth layer.
+- 48 linear-attention layers.
+- 16 full-attention layers.
+- Hybrid attention architecture.
+- Separate vision configuration.
+
+Source:
+https://huggingface.co/Qwen/Qwen3.8-27B/raw/main/config.json
+
+Do not implement the model as a conventional architecture with identical KV caches in all layers.
+
+Derive layer-wise calculations from the pinned model configuration and actual tensor metadata.
+
+For conventional full-attention layers, calculate KV-cache requirements using the actual full-attention layer count, KV-head count, head dimension, sequence length, batch size and cache dtype.
+
+Account separately for linear-attention recurrent state and backend-specific allocations.
+
+LoRA adapter parameter counts must derive from actual targeted tensor shapes:
+
+`N_LoRA = Σ rᵢ(d_in,ᵢ + d_out,ᵢ)`
+
+Avoid hardcoding identical projection dimensions across heterogeneous layer types.
+
+### Memory budget requirements
+
+Separate the following:
+
+- Quantized base weights.
+- Unquantized tensors.
+- Quantization metadata.
+- Adapter parameters.
+- Gradients.
+- Optimizer states.
+- Training activations.
+- Temporary buffers.
+- KV cache.
+- Recurrent state.
+- Runtime overhead.
+- Vision or auxiliary model components.
+- CPU offloading.
+- Conversion and export peak memory.
+
+The plan's approximately 14.85 GB NF4 figure should remain an assumption-dependent estimate.
+
+A nominal 27-billion-parameter model requires approximately 13.5 decimal GB for idealized raw four-bit weight storage before additional overhead.
+
+Neither number establishes that a specific GPU can complete training.
+
+Do not imply that a 24 GB GPU guarantees successful QLoRA training under every sequence-length, batch-size or backend configuration.
+
+Provide separate profiles for inference, adapter training, merging and export.
+
+### Local execution architecture
+
+Use an explicit external runtime adapter for actual model loading, inference, tensor inspection and training.
+
+Support capability discovery rather than assuming every llama.cpp, Ollama, Transformers or Unsloth installation exposes identical APIs.
+
+Validate backend versions and supported architectures.
+
+Keep the deterministic TypeScript algebra engine independent from optional Python/GPU dependencies.
+
+Do not introduce simulated GPU telemetry when a backend is unavailable.
+
+---
+
+## 7. M2.5 — Recursive Self-Improvement and genuine holdout isolation
+
+This is the most important methodological correction in the current plan.
+
+`Object.freeze()` is not a holdout isolation mechanism.
+
+It is also shallow unless additional measures are implemented.
+
+A model or optimization routine can still read frozen evaluation data. Repeatedly selecting candidate rules based on the same holdout score creates adaptive overfitting, even when the underlying data remains unchanged.
+
+### Recommended evaluation architecture
+
+Use three separated datasets:
+
+**Development set**
+
+Accessible to the candidate generator for analysis and optimization.
+
+**Validation set**
+
+Used for bounded iterative selection and comparison.
+
+**Final test set**
+
+Accessible only to a separate evaluator. Not available to the candidate generator, prompt construction, runtime memory, tool output or optimization process.
+
+Do not disclose final-test examples or detailed feedback during candidate development.
+
+Use grouped splitting based on binary families, source projects, related versions and near-duplicate relationships.
+
+SHA-256 detects exact byte duplication. It does not establish semantic independence.
+
+Add family-aware and near-duplicate contamination checks.
+
+### Candidate lifecycle
+
+Use the following controlled process:
+
+`BASELINE → PROPOSAL → ISOLATED EXECUTION → VALIDATION → REVIEW → ACCEPTANCE OR REJECTION → VERSIONED CHECKPOINT`
+
+Every candidate must reference its parent version.
+
+Record the code or rule diff, input dataset version, runtime limits, baseline metrics, candidate metrics, rejection reasons and resulting artifact identity.
+
+Keep rejected candidates for research traceability.
+
+Do not automatically modify the production workbench.
+
+### Metrics
+
+Evaluate precision, recall, F1, false-positive rate, false-negative rate, regression counts, execution latency, memory usage and robustness.
+
+Define metric denominators and zero-denominator behavior.
+
+Pre-register improvement thresholds and permitted regression tolerances.
+
+Require a positive improvement criterion. A candidate that merely avoids regressions is not automatically an improvement.
+
+Final evaluation should occur after candidate selection rather than during every mutation cycle.
+
+### Scope terminology
+
+Distinguish:
+
+- Heuristic optimization.
+- Automated code repair.
+- Recursive rule improvement.
+- Gradient-based adapter training.
+- Direct neural weight editing.
+- Self-modification of a model.
+- Generalized recursive self-improvement.
+
+The proposed static-inspector RSI loop is a valid bounded optimization experiment.
+
+It does not, by itself, demonstrate open-ended intelligence improvement or autonomous neural self-improvement.
+
+This distinction should be enforced in the research ledger rather than merely described in documentation.
+
+---
+
+## 8. Execution isolation and capability governance
+
+The previous architecture proposes executable plugins, AI-generated code, live sandbox execution and runtime modifications.
+
+Preserve these research objectives, but introduce a clear execution boundary.
+
+A Web Worker can provide responsiveness and isolation from the UI thread. It is not, by itself, a sufficient hostile-code security sandbox.
+
+Removing selected JavaScript globals and applying a timeout does not establish a complete security boundary.
+
+Use separate restricted execution processes for untrusted code, with explicit resource limits and controlled capabilities.
+
+The execution worker should receive only required inputs and should have no default access to:
+
+- Arbitrary host files.
+- API credentials.
+- Network interfaces.
+- Production application files.
+- Evaluator-only datasets.
+- Update signing material.
+- Original model checkpoints.
+- Persistent user archives.
+
+Use disposable working copies for experiments.
+
+Enforce memory, CPU, execution-time, output-size and concurrency limits outside the candidate process.
+
+Treat model-generated commands as proposals rather than trusted instructions.
+
+Separate read-only inspection, reversible experimental writes and privileged production modifications.
+
+Require explicit authorization for production changes, externally visible operations and access beyond the approved research workspace.
+
+Use local evidence redaction before any optional cloud-provider request.
+
+An offline mode must fail closed with respect to network access rather than silently switching to cloud providers.
+
+---
+
+## 9. Add an independent Experiment Registry
+
+Do not build a second unrelated archive system.
+
+Extend the existing provenance and audit infrastructure with a shared experiment registry.
+
+Each experiment should store:
+
+- Experiment ID and parent experiment.
+- Explicit research hypothesis.
+- Experiment type.
+- Artifact and model revisions.
+- Dataset split identities.
+- Execution contract.
+- Runtime and hardware configuration.
+- Random seeds.
+- Baseline.
+- Control conditions.
+- Acceptance criteria.
+- Measured results.
+- Known limitations.
+- Reproduction instructions.
+- Verification status.
+
+Use this registry for tensor algebra, model evaluation, QLoRA training, weight editing, static-rule optimization and recovery testing.
+
+The same evidence infrastructure should support every laboratory without making their scientific claims interchangeable.
+
+---
+
+## 10. Storage and large-model artifacts
+
+Do not use IndexedDB as the authoritative store for multi-gigabyte model checkpoints or large binary evidence archives.
+
+Use an explicit desktop filesystem-backed artifact store with content-addressed identities and a transactional metadata index.
+
+IndexedDB remains appropriate for browser-mode metadata, modest cached artifacts and interface state.
+
+Large binary files should be streamed rather than converted into enormous JSON or base64 payloads.
+
+Use manifest-based export packages with separate binary objects.
+
+Implement quota checks, interrupted-import recovery, duplicate detection, integrity verification and atomic metadata commits.
+
+Keep the original evidence immutable. Derived artifacts must reference their parent artifacts and transformation history.
+
+This allows the workbench to handle large local model files without forcing them into the browser's memory or storage limits.
+
+---
+
+## 11. Recommended implementation order
+
+### M2.0 — Baseline freeze and regression verification
+
+Reproduce Milestone 1, establish the development checkpoint and record known failures.
+
+### M2.1 — Cryptographic identity and artifact storage
+
+Complete hashing, identity semantics, bounded-memory processing and evidence manifests.
+
+### M2.2 — Audit ledger and independent verifier
+
+Establish the shared evidence infrastructure before implementing further experimental features.
+
+### M2.3 — Reconciled offline corpus
+
+Generate, bundle and verify the pinned corpus and its licensing information.
+
+### M2.4A — Native Windows runtime foundation
+
+Establish secure Electron integration, offline startup, local server communication and filesystem storage.
+
+### M2.4B — Transactional packaging and recovery
+
+Implement authenticated manifests, release lifecycle management and native Windows recovery tests.
+
+### M2.5A — Deterministic mathematical laboratory
+
+Implement LoRA/NF4 reference tests and independent numerical verification.
+
+### M2.5B — Qwen empirical evaluation
+
+Establish reproducible checkpoint loading and frozen-decoding comparison.
+
+### M2.5C — Qwen3.8-27B scaling and training integration
+
+Derive architecture-aware memory profiles and integrate actual local training backends when available.
+
+### M2.5D — Controlled RSI laboratory
+
+Implement isolated candidate generation, validation, final evaluation, rejection logging and controlled checkpoint promotion.
+
+### M2.6 — Independent end-to-end acceptance
+
+Run all available verification gates and export a complete evidence package.
+
+Do not let unavailable Windows or GPU hardware prevent implementation of unrelated components. Record the missing host-dependent verification explicitly.
+
+---
+
+## 12. Definition of Done
+
+Milestone 2 must not be declared complete merely because:
+
+- The application compiles.
+- The user interface renders.
+- A collection of unit tests passes.
+- Simulated telemetry looks plausible.
+- An AI-generated audit claims success.
+
+Completion requires independently inspectable evidence for each claimed capability.
+
+For every deliverable, report separately:
+
+**Implemented:** Does the implementation exist?
+
+**Executed:** Has the relevant code actually run?
+
+**Measured:** Were real observations collected?
+
+**Verified:** Were the predefined acceptance criteria satisfied?
+
+**Reproducible:** Can another environment repeat the verification?
+
+**Limitations:** What remains untested, unavailable or uncertain?
+
+A feature may be implementation-complete while remaining host-unverified.
+
+Do not erase that distinction.
+
+---
+
+## Final recommendation to the development agent
+
+Revise the existing Milestone 2 implementation plan before executing it in full.
+
+Retain its original goals, preserve the Milestone 1 architecture and integrate the required corrections above as explicit engineering tasks and acceptance gates.
+
+Do not attempt to deliver every component through one oversized implementation pass.
+
+Use incremental checkpoints, preserving working functionality after each subsystem integration.
+
+When encountering a blocker, record the exact blocker and continue with independent tasks.
+
+The central objective is not merely to build a desktop interface that discusses reverse engineering, weight-space programming and recursive improvement.
+
+It is to build a workbench capable of conducting controlled experiments, preserving their evidence, detecting failure, reproducing results and demonstrating precisely what has—and has not—been accomplished.
+
+**A successful experiment is evidence of its tested claim, not automatic evidence of every larger claim the architecture is intended to explore.**
+
+### 4\. Forskningsgrundlaget bag anbefalingerne
+
+Jeg har også fundet nyere forskning, som er direkte relevant for projektets weight-space-del. Det er især interessant, fordi den nu begynder at undersøge nogle af de forskelle, som Milestone 2 forsøger at gøre operationelle.
+
+Sparks of Weight-Space Programming
+
+Takehi, Teoh, Zhang og Khattab — 2. november 2026.
+
+Det oprindelige eksperiment bag den planlagte Qwen3.5-0.8B-sammenligning. Forskerne demonstrerer blandt andet direkte vægtredigering uden gradientbaseret træning.
+
+[Original forskningspublikation](https://rikiyat.github.io/blog/weight-space-programming/?utm_source=chatgpt.com)rikiyat.github.io
+
+Exploring Weight-Space Programming: Capabilities, Generalization, and Limitations
+
+Undersøger generalisering og begrænsninger på tværs af flere evalueringsopgaver og modelstørrelser. Relevant for, hvordan Gemini bør definere sine kontrolforsøg.
+
+[arXiv:2611.09382](https://arxiv.org/abs/2611.09382?utm_source=chatgpt.com)arxiv.org
+
+Writing Weights or Training Them?
+
+Sammenligner weight-space programming med low-rank adaptation inden for spatial reasoning. Direkte relevant for adskillelsen mellem direkte vægtredigering og gradientbaseret optimering.
+
+[arXiv:2611.27089](https://arxiv.org/abs/2611.27089?utm_source=chatgpt.com)arxiv.org
+
+Særligt relevant for RSI
+
+Self-WSP: Can Language Models Improve Themselves Through Weight-Space Programming?
+
+Undersøger, om en model kan læse sine egne vægte, foreslå ændringer og fortsætte med de ændrede vægte som både problemløser og editor.
+
+Dette er en forskningsretning, der ligger meget tættere på egentlig neural selvmodifikation end Milestone 2's nuværende heuristic-rule RSI.
+
+[arXiv:2611.28833](https://arxiv.org/abs/2611.28833?utm_source=chatgpt.com)arxiv.org
+
+QLoRA: Efficient Finetuning of Quantized LLMs
+
+Det grundlæggende forskningsarbejde bag NF4, double quantization og paged optimizers. Bør fungere som teknisk reference for den faktiske træningsintegration.
+
+[arXiv:2305.14314](https://arxiv.org/abs/2305.14314?utm_source=chatgpt.com)arxiv.org
+
+For de nyere arXiv-publikationer har jeg identificeret deres relevans ud fra de tilgængelige beskrivelser. Jeg har ikke udført en fuldstændig gennemgang af deres matematik, eksperimenter eller reproducerbarhed.
+
+### 5\. Den arkitektur, jeg anbefaler Gemini at arbejde hen imod
+
+Anbefalet videreudvikling af den eksisterende arkitektur — ikke en erstatning for den.
+
+Den vigtigste arkitektoniske tilføjelse er efter min vurdering en fælles Experiment Registry og en uafhængig External Verifier.
+
+Det betyder, at Gemini ikke behøver opfinde nye evidensformater, testmekanismer og rapporteringssystemer for hvert enkelt forskningsmodul.
+
+### 6\. Samlet vurdering af Milestone 2
+
+| Område                           | Vurdering                                           |
+| -------------------------------- | --------------------------------------------------- |
+| Overordnet arkitektonisk retning | Stærk                                               |
+| Bevarelse af Milestone 1         | Fornuftig                                           |
+| Teknisk gennemførlighed          | Realistisk under angivne forudsætninger             |
+| Videnskabelig forsøgsmetodik     | Kræver væsentlige rettelser                         |
+| Kryptografisk provenance         | Godt fundament, utilstrækkelig autenticitetssikring |
+| Offline-first arkitektur         | Korrekt målsætning, endnu ikke verificeret          |
+| Windows desktop integration      | Gennemførlig, kræver native tests                   |
+| Weight-space programming         | Relevant og forskningsmæssigt velmotiveret          |
+| RSI-implementering               | Lovende som afgrænset optimeringseksperiment        |
+| Implementeringsrækkefølge        | Bør opdeles yderligere                              |
+
+### Hvad jeg faktisk har verificeret
+
+Jeg har læst begge vedhæftede planer, tilgået den aktuelle GitHub-revision, inspiceret repositoryets filtræ og udvalgte centrale implementeringsfiler, programmatisk sammenlignet de to dokumentationskataloger, kontrolleret upstream Git-identifikatorerne og åbnet Qwens officielle modelkonfiguration.
+
+Jeg har ikke ændret noget i dit repository. Jeg har heller ikke selv kompileret applikationen, kørt dens tests, downloadet modelvægtene eller udført Windows- og GPU-eksperimenterne. Vurderingen er derfor et kildebaseret teknisk designreview, ikke en fuld runtime-certificering.
+
+Jeg har selv valgt prioriteringen, de foreslåede acceptkriterier og opdelingen i mindre delmilepæle. De er anbefalinger til Gemini, ikke allerede gennemførte ændringer.
+
+### Min afsluttende anbefaling 🧙‍♂️
+
+Jeg ville ikke reducere ambitionen i dit eksperiment. Jeg ville gøre dets evidensgrundlag stærkere.
+
+Det mest interessante ved projektet er efter min vurdering ikke selve reverse-engineering-interfacet eller muligheden for at generere en Windows `.exe`. Det er muligheden for at kombinere reverse engineering, weight-space programming og kontrolleret selvforbedring i ét lokalt forskningsmiljø, hvor eksperimenternes resultater kan efterprøves.
+
+Særligt forskningen i Self-WSP er værd at bevare som en fremtidig forskningsretning. Den bør dog først integreres som et selvstændigt eksperiment, når Milestone 2's evaluerings- og verifikationsinfrastruktur fungerer.`
+
+### Milestone 2 — Second Review & Research Supplement
+
+Efter at have genovervejet min første evaluering ville jeg faktisk justere min egen anbefaling på enkelte punkter. Ikke fordi den overordnede retning er forkert, men fordi omfanget risikerer at få Gemini til at behandle alle anbefalingerne som lige nødvendige.
+
+Jeg ville skærpe de videnskabelige krav, men reducere kompleksiteten af den umiddelbare implementering. Det er ikke det samme som at reducere projektets ambition.
+
+Samtidig er der kommet en række særdeles interessante forskningsresultater inden for weight-space programming her i november 2026. Nogle understøtter direkte projektets forskningsretning, mens andre identificerer begrænsninger, som er værd at indbygge i eksperimenternes design.
+
+### 1\. Hvad jeg ville ændre i min egen anbefaling
+
+| Anbefaling fra første review      | Revideret prioritet                    |
+| --------------------------------- | -------------------------------------- |
+| Kryptografisk provenance          | Obligatorisk                           |
+| Uafhængig evidensverifikation     | Obligatorisk                           |
+| Isoleret holdout-evaluering       | Obligatorisk                           |
+| Reproducerbare eksperimenter      | Obligatorisk                           |
+| Offline dokumentationskorpus      | Obligatorisk                           |
+| Experiment Registry               | Start med en enkel, udvidelig kerne    |
+| Native Windows-pakke              | Bevar som leverance                    |
+| Automatisk opdatering og watchdog | Udvid efter stabil desktop-integration |
+| Fuld plugin-infrastruktur         | Senere udvidelse                       |
+| Avanceret arkivdatabase           | Implementér efter behov                |
+| Neural Self-WSP                   | Selvstændigt forskningsspor            |
+
+Jeg ville eksempelvis ikke kræve, at Gemini bygger et komplet nyt databasesystem, før det kan gennemføre et weight-space-eksperiment. Et versionsstyret JSON-manifest med referencer til lokale artefakter kan være tilstrækkeligt som første version af Experiment Registry.
+
+Det afgørende er, at datastrukturen kan udvides senere uden at miste tidligere eksperimenters provenance.
+
+### 2\. Det vigtigste nye forskningsfund: Qwen3.8-27B
+
+Jeg fandt et forskningsprojekt, som er endnu mere direkte relevant end flere af de studier, jeg inkluderede i første review. Det benytter præcis den 27B-model, som Gemini har inkluderet i Milestone 2.
+
+### Gradient-Free Weight Editing Reduces Overthinking in Qwen3.8-27B
+
+Bennington et al. · 8. november 2026 · Working paper v1
+
+Forskerne rapporterer, at direkte vægtredigering kan forbedre modellens resultater og samtidig reducere dens tokenforbrug uden gradientbaseret finetuning.
+
+GPQA Diamond
+
+### +4,3 pp.
+
+30 % færre thinking tokens
+
+LiveCodeBench v6
+
+### +13,0 pp.
+
+29,2 % færre tokens
+
+Rapporteret reduktion i tokenforbrug
+
+GPQA Diamond
+
+30,0 %
+
+LiveCodeBench v6
+
+29,2 %
+
+IFBench
+
+54,1 %
+
+Forfatternes rapporterede resultater sammenlignet med basismodellen. Ikke selvstændigt reproduceret.
+
+Kilde: Concept Country, forskningspublikation og tilhørende artefaktbeskrivelse.
+
+[Original forskningspublikation og research data](https://terminal.concept.country/research/weight-space-programming?utm_source=chatgpt.com)Concept Country
+
+Det interessante for REA er, at forskerne også anvender en kontrolintervention med tilsvarende ændringsstørrelse, men tilfældig retning. Den rapporteres ikke at give tilsvarende forbedringer.
+
+Der er dog en uoverensstemmelse i deres offentlige beskrivelse: De omtaler både BF16-vægtene som grundlaget for resultaterne og en Q8_0 GGUF-fil som den præcise fil anvendt ved benchmarkkørsler. Det skal afklares via forsøgsartefakterne, før resultaterne kan reproduceres korrekt.
+
+Konsekvens for Milestone 2: Qwen3.8-27B behøver ikke udelukkende fungere som et teoretisk VRAM- og QLoRA-profileringseksperiment. Der findes nu også et konkret publiceret WSP-eksperiment på selve modellen, som kan registreres som en fremtidig, reproducerbar forskningsopgave.
+
+Jeg ville bevare Qwen3.5-0.8B som det primære, ressourcebesparende testgrundlag og først overføre eksperimenterne til 27B-modellen, når verifikationsinfrastrukturen fungerer.
+
+### 3\. Det samlede forskningsbibliotek
+
+Jeg har genfundet forskningen fra første review og suppleret den med nyere og mere kritiske studier. Jeg ville give Gemini følgende materiale som videnskabeligt referencegrundlag.
+
+### A. Weight-Space Programming — grundlag og reproduktion
+
+Sparks of Weight-Space Programming
+
+Takehi et al. · MIT CSAIL · 2. november 2026
+
+Det oprindelige arbejde. Forfatterne rapporterer, at en ændring af 0,016 % af Qwen3.5-0.8B's vægte forbedrede MATH-500 fra 7,9 % til 48,1 % under samme samplingindstillinger.
+
+Relevans: Primært reproduktionsforsøg for REA Weight-Space Laboratory.
+
+[Forskningspublikation](https://rikiyat.github.io/blog/weight-space-programming/?utm_source=chatgpt.com) · rikiyat.github.io
+
+Exploring Weight-Space Programming: Capabilities, Generalization, and Limitations
+
+Hu et al. · 6. november 2026 · Preprint
+
+Undersøger 16 redigeringsforløb på tværs af syv benchmarks. Seks forløb endte uden en verificerbar forbedring, hvorfor de oprindelige vægte blev bevaret.
+
+Relevans: Dokumenterer nødvendigheden af afviste kandidater, kontrolforsøg og måling af generalisering.
+
+[arXiv:2611.09382](https://arxiv.org/abs/2611.09382?utm_source=chatgpt.com) · [Forskningsprojekt](https://wsp-scope.github.io/?utm_source=chatgpt.com) · arxiv.org
+
+WeightBench: Evaluating Language Models as Weight-Space Programmers
+
+Marasini, Khadka og Rahimi · 13. november 2026 · Preprint
+
+Introducerer 42 opgaver inden for aflæsning, konstruktion, reparation og komprimering af neurale netværk samt identifikation af umulige ændringer.
+
+Relevans: Et eksisterende benchmark, som Gemini kan undersøge frem for at opfinde alle evalueringsmekanismer fra bunden.
+
+[arXiv:2611.18553](https://arxiv.org/abs/2611.18553?utm_source=chatgpt.com) · [Kode og benchmark](https://github.com/Aayush-Marasini/WeightBench?utm_source=chatgpt.com) · arxiv.org
+
+Weight-Space Programming Writes In-Context Learning and Matches Fine-Tuning in Language Models
+
+Skianis og Likas · Revideret 23. november 2026 · Preprint v2
+
+Undersøger, hvordan funktionalitet, der normalt fremkaldes gennem eksempler i modellens kontekst, kan overføres til dens vægte. Resultaterne viser dog også følsomhed over for ændringer i formuleringen af prompts.
+
+Relevans: Forbindelsen mellem prompt engineering, aktiveringer, weight-space programming og LoRA.
+
+[arXiv:2611.26841v2](https://arxiv.org/abs/2611.26841v2?utm_source=chatgpt.com) · arxiv.org
+
+Writing Weights or Training Them? Spatial Reasoning through Weight-Space Programming and Low-Rank Adaptation
+
+Yang et al. · 20. november 2026 · Preprint
+
+Sammenligner direkte vægtredigering med LoRA. LoRA gav i forsøget større forbedringer på udvalgte opgaver, men medførte også betydelig forringelse på beslægtede opgaver.
+
+Relevans: Understreger, hvorfor en forbedring skal måles sammen med bevarelsen af eksisterende kompetencer.
+
+[arXiv:2611.27089](https://arxiv.org/abs/2611.27089?utm_source=chatgpt.com) · borowiecki.dev
+
+### B. Recursive Self-Improvement og neural selvmodifikation
+
+Self-WSP: Can Language Models Improve Themselves Through Weight-Space Programming?
+
+Ling et al. · 21. november 2026 · Preprint
+
+Undersøger selvredigering af Qwen3.5-0.8B med en ekstern evalueringsmekanisme. Nogle af forbedringerne kan imidlertid matches af tilfældig søgning.
+
+Forskerne bemærker desuden, at typiske forsøgsforløb ikke fortsætter med at forbedre sig markant.
+
+Relevans: En direkte forskningsreference for forskellen mellem selvmodifikation og verificeret selvforbedring.
+
+[arXiv:2611.28833](https://arxiv.org/abs/2611.28833?utm_source=chatgpt.com) · arxiv.org +1
+
+Language Models Can Rewrite Their Own Weights
+
+Fan et al. · 16. november 2026 · Preprint
+
+Forskerne rapporterer selvredigering af en åben 27B-model samt reparation af en beskadiget modelkopi. Mindre modeller i deres forsøg kunne ikke gennemføre tilsvarende forbedringer.
+
+Relevans: Understøtter interessen i at undersøge betydningen af modelstørrelse, men er ikke bevis for, at selvforbedring generelt følger en bestemt skaleringslov.
+
+[arXiv:2611.21885](https://arxiv.org/abs/2611.21885?utm_source=chatgpt.com) · [Forskningsprojekt](https://www.jiajunfan.com/projects/self-rewriting/?utm_source=chatgpt.com) · arxiv.org
+
+WeightLoop: Weight-Space Programming with Experimental Feedback
+
+Li et al. · Først indsendt 5. november 2026
+
+Undersøger genanvendelige redigeringsprogrammer, der omsætter eksperimentelle observationer til vedvarende ændringer i modeller.
+
+Relevans: Arkitektonisk reference for adskillelsen mellem forsøgsresultater, redigeringsprogrammer, checkpoints og den model, der evalueres.
+
+[arXiv:2611.07319](https://arxiv.org/abs/2611.07319?utm_source=chatgpt.com) · [GitHub](https://github.com/limengran98/WeightLoop?utm_source=chatgpt.com) · arxiv.org
+
+WeightCode: Installing New Capabilities into Neural Networks via Weight-Space Programming
+
+Li et al. · 19. november 2026 · Preprint
+
+Undersøger genanvendelige programmer, som konstruerer vægtændringer til kompatible neurale netværk, frem for blot at overføre en fast samling numeriske ændringer.
+
+Relevans: Vigtig for den fremtidige definition af, hvad et Weight-Space Program er som selvstændigt, reproducerbart artefakt.
+
+[arXiv:2611.25476](https://arxiv.org/abs/2611.25476?utm_source=chatgpt.com) · [GitHub](https://github.com/Gen-Verse/WeightCode?utm_source=chatgpt.com) · arxiv.org
+
+### C. Nyere kritiske studier og alternative metoder
+
+Do We Really Need an LLM for Weight-Space Programming?
+
+Lin Yao · 25. november 2026 · Preprint
+
+Undersøger deterministiske, forward-only redigeringsmetoder uden behov for en LLM som optimeringsagent i visse afgrænsede redigeringsopgaver.
+
+Relevans: Gemini bør ikke automatisk antage, at en AI-genereret vægtændring er bedre end en konventionel matematisk metode.
+
+[arXiv:2611.34612](https://arxiv.org/abs/2611.34612?utm_source=chatgpt.com) · arxiv.org
+
+Interpretable Weight-Space Programming Builds Transparent Transformers and Brain Encoding Models
+
+Mehta et al. · 13. november 2026 · Preprint
+
+Undersøger direkte konstruktion af neurale netværk med mere gennemskuelige beregningsmekanismer.
+
+Relevans: Forbinder weight-space programming med interpretability og videnskabelig forståelse af netværkenes funktion.
+
+[arXiv:2611.18114](https://arxiv.org/abs/2611.18114?utm_source=chatgpt.com) · arxiv.org
+
+Weight-Space Programming Doesn't Need Transformers
+
+Ok og Lee · 17. november 2026 · Preprint
+
+Undersøger alternative netværksarkitekturer til direkte programmering af vægte, herunder associative hukommelsesstrukturer.
+
+Relevans: Relevant for fremtidige lokale AI-eksperimenter, men ikke en begrundelse for at ændre REA's nuværende Qwen-arkitektur.
+
+[arXiv:2611.22055](https://arxiv.org/abs/2611.22055?utm_source=chatgpt.com) · arxiv.org
+
+The Weight-Space Programming Illusion: Gradient-Free Weight Edits Did Not Beat Random Noise on Filipino
+
+Bote · 22. november 2026 · Community research report
+
+Et negativt forsøgsresultat. Målrettede vægtændringer klarede sig ikke bedre end tilfældige ændringer af tilsvarende størrelse i det rapporterede forsøg.
+
+Relevans: Understreger betydningen af at registrere negative resultater. Kildens begrænsede stikprøve betyder dog, at den ikke kan afvise WSP som generel metode.
+
+[Forsøgsrapport og reproduktionsmateriale](https://huggingface.co/blog/Neurips-2026-MLIntern-Repro/the-weight-space-programming-illusion-gradient-fre?utm_source=chatgpt.com) · huggingface.co
+
+### 4\. Et særligt interessant resultat fra Self-WSP
+
+Dette er efter min vurdering en af de vigtigste observationer, Gemini bør forstå.
+
+Forskerne i Self-WSP rapporterer følgende bedste resultater for Qwen3.5-0.8B:
+
+### Rapporteret benchmark accuracy
+
+Original model
+
+Bedste rapporterede Self-WSP-model
+
+GSM8K
+
+11.8 %
+
+62.2 %
+
+MATH-500
+
+7.0 %
+
+32.2 %
+
+Kilde: Ling et al., arXiv:2611.28833. Udvalgte bedste resultater, ikke gennemsnittet af alle forsøgsforløb. arxiv.org
+
+Men i et separat, budgetmatchet kontrolforsøg rapporteres følgende:
+
+GSM8K — sammenligning af søgemetoder
+
+Self-editing
+
+31.9 %
+
+Random search
+
+32.8 %
+
+Samme studie, §5. Et specifikt kontrolforsøg under den såkaldte shuffled interface-protokol. Det er ikke identisk med forsøgsbetingelserne i grafen ovenfor. arxiv.org
+
+Det rejser et fundamentalt spørgsmål:
+
+Har modellen forstået, hvorfor ændringen virker, eller har den blot fundet en ændring, der virker?
+
+Begge dele kan være nyttige. Men de udgør ikke samme videnskabelige resultat.
+
+Jeg ville derfor anbefale, at Gemini fremover skelner mellem følgende påstande:
+
+| Påstand                   | Nødvendig evidens                                        |
+| ------------------------- | -------------------------------------------------------- |
+| Weight modification       | Vægtene er faktisk ændret                                |
+| Behavioral modification   | Modellens outputadfærd er ændret                         |
+| Task improvement          | Resultatet på en defineret opgave er forbedret           |
+| Generalization            | Forbedringen overføres til andre opgaver                 |
+| Capability retention      | Eksisterende kompetencer er bevaret                      |
+| Mechanistic understanding | Den foreslåede forklaring understøttes af kausale forsøg |
+| Recursive improvement     | Gentagne iterationer giver verificerbare forbedringer    |
+
+En ændring af vægtene beviser ikke automatisk nogen af de efterfølgende påstande.
+
+### 5\. Forskningsgrundlag for selve Reverse Engineering-delen
+
+Weight-space programming må ikke komme til at overskygge det oprindelige REA-formål. Jeg ville derfor også inkludere disse mere etablerede forskningsreferencer.
+
+| Forskningsarbejde                     | Anvendelse i REA                                                                                          |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| DecompileBench                        | Evaluering af dekompilering, semantisk korrekthed og runtime-adfærd. ACL Anthology                        |
+| Decompile-Bench                       | Binære funktioner og tilsvarende kildekode til evaluering af dekompilering. arxiv.org                     |
+| Tracr                                 | Netværk med kendte beregningsmekanismer som reference for interpretability-eksperimenter. Google DeepMind |
+| RippleEdits                           | Evaluering af indirekte konsekvenser ved modelredigering. aclanthology.org                                |
+| Long-form Evaluation of Model Editing | Undersøgelse af bivirkninger og faktuel drift efter vægtændringer. aclanthology.org                       |
+| The Reusable Holdout                  | Statistisk grundlag for problemer med gentagen brug af holdout-data. pubmed.ncbi.nlm.nih.gov              |
+| QLoRA                                 | Det grundlæggende arbejde om quantized low-rank adaptation. arxiv.org                                     |
+
+Til den tekniske implementering er [Electron Security Guidelines](https://www.electronjs.org/docs/latest/tutorial/security/?utm_source=chatgpt.com) og [Web Crypto digest-dokumentationen](https://developer.mozilla.org/en-US/docs/Web/API/SubtleCrypto/digest?utm_source=chatgpt.com) fortsat centrale referencer. Electron +1
+
+### 6\. Den vigtigste arkitektoniske præcisering
+
+Jeg ville nu anbefale, at Gemini tænker på REA som en forskningsplatform med to adskilte undersøgelsesobjekter, men med en fælles verifikationsinfrastruktur.
+
+Konceptuel arkitektur. Forslag til organisering, ikke en påstand om eksisterende implementering.
+
+Reverse engineering af software og reverse engineering af neurale netværk har visse fælles metodologiske principper, men de er ikke identiske discipliner.
+
+I begge tilfælde forsøger man at forstå funktion ud fra en eksisterende implementering, formulere hypoteser, foretage kontrollerede undersøgelser og sammenholde resultaterne med observationer.
+
+Det er dér, jeg ser en reel forbindelse mellem de forskellige dele af dit projekt.
+
+### 7\. Supplerende instruktion til Gemini
+
+Dette supplement er bevidst kortere end min første evaluering. Det bør læses som en prioritering og præcisering af det tidligere review, ikke som endnu en selvstændig implementeringsplan.
+
+# REA Native Workbench — Milestone 2
+## Independent Review Addendum: Scope Refinement & Research Supplement
+
+**Date:** November 29, 2026
+**Reviewer:** OpenAI GPT-6.2
+**Target:** Google Gemini / Google AI Studio
+
+This addendum supplements the previous technical architecture review. It does not replace the original implementation plan or authorize unrelated architectural changes.
+
+## 1. Refine the implementation scope
+
+Preserve all five Milestone 2 pillars and the existing research ambitions.
+
+However, do not interpret every recommendation from the previous review as requiring a fully developed subsystem immediately.
+
+Prioritize:
+
+- Accurate cryptographic identity and provenance.
+- Independently inspectable verification evidence.
+- Genuine dataset separation.
+- Reproducible experimental configurations.
+- Reconciled offline documentation.
+- Stable native desktop integration.
+- Preservation of existing functionality.
+
+The initial Experiment Registry may use a lightweight, versioned manifest structure. A complex database, generalized plugin marketplace, autonomous updater and extensive orchestration infrastructure are not prerequisites for initial scientific experiments.
+
+Design stable interfaces that permit later expansion.
+
+## 2. Separate implementation acceptance from research outcomes
+
+A research laboratory is successfully implemented when it can conduct and record valid experiments, including unsuccessful experiments.
+
+Do not require a weight-space intervention to improve a model merely to declare the laboratory operational.
+
+A null result, failed hypothesis or rejected candidate is a legitimate research outcome.
+
+Separate engineering verification from empirical success.
+
+## 3. Strengthen scientific interpretation
+
+Distinguish:
+
+- Weight modification.
+- Behavioral modification.
+- Task-specific improvement.
+- Cross-task generalization.
+- Capability retention.
+- Mechanistic understanding.
+- Recursive improvement.
+
+Each claim requires its own evidence.
+
+Benchmark improvement does not independently establish mechanistic understanding.
+
+Reduced reasoning-token consumption does not necessarily indicate increased reasoning capability.
+
+Preserve negative results and avoid selecting only successful experimental trajectories for reporting.
+
+## 4. Correct the evaluation methodology
+
+Object.freeze is an immutability mechanism, not an experimental isolation mechanism.
+
+Preserve separate development, validation and final evaluation datasets.
+
+The final evaluation must remain outside the candidate-development feedback loop.
+
+Report complete run distributions, unsuccessful attempts, sample counts, uncertainty and evaluation limitations rather than only best-case results.
+
+When examining published WSP experiments, distinguish targeted edits, random controls, conventional mathematical baselines, adapter training and unchanged checkpoints.
+
+## 5. Extend the research reference corpus
+
+Register the following research sources as pinned references, distinguishing preprints, working papers, community reports and peer-reviewed publications.
+
+### Foundational and empirical WSP research
+
+- Sparks of Weight-Space Programming
+  https://rikiyat.github.io/blog/weight-space-programming/
+
+- Exploring Weight-Space Programming: Capabilities, Generalization, and Limitations
+  https://arxiv.org/abs/2611.09382
+
+- WeightBench
+  https://arxiv.org/abs/2611.18553
+
+- Weight-Space Programming Writes In-Context Learning and Matches Fine-Tuning in Language Models
+  https://arxiv.org/abs/2611.26841v2
+
+- Writing Weights or Training Them?
+  https://arxiv.org/abs/2611.27089
+
+### Self-modification and feedback-driven research
+
+- Self-WSP
+  https://arxiv.org/abs/2611.28833
+
+- Language Models Can Rewrite Their Own Weights
+  https://arxiv.org/abs/2611.21885
+
+- WeightLoop
+  https://arxiv.org/abs/2611.07319
+
+- WeightCode
+  https://arxiv.org/abs/2611.25476
+
+### Interpretability and alternative approaches
+
+- Interpretable Weight-Space Programming
+  https://arxiv.org/abs/2611.18114
+
+- Weight-Space Programming Doesn't Need Transformers
+  https://arxiv.org/abs/2611.22055
+
+- Do We Really Need an LLM for Weight-Space Programming?
+  https://arxiv.org/abs/2611.34612
+
+### Direct Qwen3.8-27B research reference
+
+- Gradient-Free Weight Editing Reduces Overthinking in Qwen3.8-27B
+  https://terminal.concept.country/research/weight-space-programming
+
+This working paper is particularly relevant because it examines the exact model selected for the Milestone 2 scaling profile.
+
+Its public description contains an ambiguity concerning BF16 and Q8_0 GGUF benchmark execution. Resolve that ambiguity from the original experiment artifacts before attempting reproduction.
+
+Do not inherit reported results as locally verified measurements.
+
+### Established technical and scientific references
+
+- QLoRA: https://arxiv.org/abs/2305.14314
+- Tracr: https://deepmind.google/research/publications/22295/
+- DecompileBench: https://aclanthology.org/2025.findings-acl.1194/
+- Decompile-Bench: https://arxiv.org/abs/2505.12668
+- RippleEdits: https://aclanthology.org/2024.tacl-1.16/
+- Long-form Evaluation of Model Editing: https://aclanthology.org/2024.naacl-long.208/
+- The Reusable Holdout: https://pubmed.ncbi.nlm.nih.gov/26250683/
+
+## 6. Maintain a Research Source Registry
+
+For each source, record:
+
+- Bibliographic metadata and publication version.
+- Source URL and retrieval date.
+- Publication and review status.
+- Relevant research claims.
+- Reported experimental conditions.
+- Available code, datasets and model artifacts.
+- Known limitations.
+- Reproduction status.
+- Local artifact hashes, when actual files have been retrieved.
+
+Respect redistribution licenses.
+
+Do not generate missing research data or represent incomplete source summaries as original papers.
+
+## 7. Maintain shared verification infrastructure
+
+Treat software reverse engineering and neural weight-space research as distinct experimental domains operating over a shared scientific evidence infrastructure.
+
+Reuse provenance, artifact identity, experiment records, verification tools and reporting mechanisms wherever their semantics are compatible.
+
+Do not merge scientifically distinct claims simply because they use the same interface.
+
+## 8. Final implementation direction
+
+Continue Milestone 2 incrementally.
+
+Prioritize a stable, secure, independently verifiable experimental workbench over premature automation or architectural expansion.
+
+Preserve original models, source files and evidence artifacts. Experimental outputs must remain distinguishable from production releases.
+
+The workbench must be capable of reporting that an experiment failed without interpreting that failure as an implementation defect.
+
+Its scientific value depends on the reliability of its evidence, not on the frequency of positive results.
+
+### 8\. Hvad jeg ville gemme til en senere milepæl
+
+Der er især nogle forskningsretninger, jeg ikke ville lade Gemini begynde at implementere allerede nu, men som bør bevares i projektets research backlog:
+
+* Mechanistic Interpretability: Undersøgelse af sammenhængen mellem bestemte aktiveringer, vægte og observeret funktion.
+
+* Programmatic Model Editing: Genanvendelige redigeringsprogrammer frem for kun færdige checkpoints.
+
+* Cross-Model Transfer: Undersøgelse af, om observerede mekanismer kan genfindes i andre modeller.
+
+* Neural Self-Modification: Et selvstændigt, kontrolleret forskningsspor adskilt fra workbenchens heuristic-rule RSI.
+
+* Architecture-independent WSP: Undersøgelse af alternative neurale arkitekturer og mindre specialiserede modeller.
+
+Ingen af disse kræver, at den nuværende implementeringsplan bliver forkastet.
+
+### 9\. Evidensstatus for denne gennemgang
+
+Jeg har genåbnet forskningsreferencerne, læst tilgængelige abstracts, originale projektsider og udvalgte fuldtekstafsnit, herunder Self-WSP's beskrivelser af kontrolforsøg og datasætseparation.
+
+Jeg har ikke downloadet alle publikationerne, reproduceret eksperimenterne eller verificeret deres modelvægte. Den direkte arXiv-side for Writing Weights or Training Them? kunne ikke åbnes, hvorfor den reference er vurderet ud fra en alternativ gengivelse af publikationen.
+
+Jeg har heller ikke foretaget ændringer i GitHub-repositoryet eller genkørt projektets testpakke. Prioriteringen, research backlog og den foreslåede Research Source Registry er mine anbefalinger.
+
+De nyere WSP-studier skal overvejende behandles som tidlig forskning, ikke som etableret videnskabelig konsensus.
+
+### Min samlede vurdering 🧙‍♂️📜
+
+Det, der især interesserer mig ved den nye forskning, er, at vi inden for samme måned har fået publicerede undersøgelser af direkte vægtredigering, genanvendelige weight-space-programmer, neural selvmodifikation, alternative arkitekturer og kontrolforsøg, som udfordrer fortolkningen af de positive resultater.
+
+REA-projektet befinder sig dermed i et forskningsfelt, der udvikler sig meget hurtigt.
+
+Jeg ville ikke bede Gemini om at bygge alle forskningsresultaterne ind i programmet. Jeg ville bede den om at bygge en platform, hvor de forskellige forskningspåstande kan undersøges under kontrollerede og reproducerbare forhold.
+
+Et vellykket forskningsværktøj skal ikke være konstrueret til at bevise, at en hypotese er rigtig. Det skal være konstrueret til at kunne opdage, når den er forkert.

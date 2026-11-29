@@ -11,6 +11,7 @@ import {
   sanitizePathInput,
 } from '@/lib/host-probe';
 import { evaluateRuntimeEnvScan } from '@/lib/runtime-validator';
+import { verifyLocalMutationAuth } from '@/lib/local-auth-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -114,6 +115,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = verifyLocalMutationAuth(req);
+  if (!auth.authorized) {
+    return NextResponse.json({ error: auth.reason || 'Unauthorized local mutation.' }, { status: 403 });
+  }
   try {
     const body = await req.json().catch(() => ({}));
     const action = typeof body?.action === 'string' ? body.action.trim() : 'strip_java_conflicts';

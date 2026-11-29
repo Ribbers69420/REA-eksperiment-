@@ -9,6 +9,7 @@
     "lint": "eslint .",
     "test": "tsx --test lib/*.test.ts",
     "test:verify": "tsx scripts/run-verification-suite.ts",
+    "verify:manifest": "tsx scripts/verify-manifest.ts",
     "clean": "next clean"
   },
   "dependencies": {

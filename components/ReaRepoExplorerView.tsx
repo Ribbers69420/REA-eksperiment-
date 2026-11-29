@@ -38,15 +38,31 @@ import {
   type ReaTargetCategoryId,
   type ReaToolFamilyId,
 } from '@/lib/rea-repo-catalog';
+import {
+  buildCorpusReconciliationManifest,
+  REA_UPSTREAM_PROVENANCE,
+  type CorpusMembership,
+} from '@/lib/rea-corpus-reconciliation';
 import { CodeArtifactBox } from './CodeArtifactBox';
 
 type RepoSubTab = 'overview' | 'targets' | 'tools_workflows' | 'docs_skills';
+type CorpusFilterMode =
+  | 'guide_union'
+  | 'upstream_129'
+  | 'shared_125'
+  | 'upstream_only_4'
+  | 'extended_only_31'
+  | 'skills_9';
 
 interface LoadedDocState {
   path: string;
   revision: string;
-  source: 'github_pinned_tag' | 'missing_original';
-  provenance: 'verified_original_github_tag' | 'missing_original_on_disk';
+  commitSha?: string;
+  source: 'github_pinned_commit' | 'local_offline_snapshot' | 'missing_original';
+  provenance:
+    | 'verified_original_github_commit'
+    | 'workbench_companion_reference'
+    | 'missing_original_on_disk';
   originalAvailable: boolean;
   originalSha256: string | null;
   originalByteLength: number | null;
@@ -56,6 +72,7 @@ interface LoadedDocState {
   byteLength: number;
   truncated: boolean;
   httpStatus?: number;
+  offlineOnly?: boolean;
 }
 
 interface ReaRepoExplorerViewProps {
@@ -81,28 +98,33 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
 
   // Live official docs & skills viewer state
   const [docSearch, setDocSearch] = useState('');
+  const [corpusFilter, setCorpusFilter] = useState<CorpusFilterMode>('guide_union');
+  const [offlineOnly, setOfflineOnly] = useState(false);
   const [activeDocPath, setActiveDocPath] = useState<string>('README.md');
   const [loadedDoc, setLoadedDoc] = useState<LoadedDocState | null>(null);
   const [docLoading, setDocLoading] = useState(false);
   const [docError, setDocError] = useState<string | null>(null);
 
   const selectedFamilySet = useMemo(() => new Set<ReaToolFamilyId>(selectedFamilies), [selectedFamilies]);
+  const corpusManifest = useMemo(() => buildCorpusReconciliationManifest(), []);
 
-  const totalDocsCount = useMemo(
-    () => REA_DOCUMENTATION_SECTIONS.reduce((acc, s) => acc + s.items.length, 0),
-    []
-  );
+  const reconciledGuideCount = corpusManifest.counts.guideUnionTotal;
+  const upstreamTagCount = corpusManifest.counts.upstreamTagGuides;
+  const extendedOnlyCount = corpusManifest.counts.extendedOnlyGuides;
   const totalBridgeFiles = useMemo(
     () => REA_BRIDGES.reduce((acc, b) => acc + b.fileCount, 0),
     []
   );
 
-  const fetchOfficialDoc = useCallback(async (repoPath: string) => {
+  const fetchOfficialDoc = useCallback(async (repoPath: string, forceOffline?: boolean) => {
     setActiveDocPath(repoPath);
     setDocLoading(true);
     setDocError(null);
+    const useOffline = typeof forceOffline === 'boolean' ? forceOffline : offlineOnly;
     try {
-      const res = await fetch(`/api/rea-docs?path=${encodeURIComponent(repoPath)}`);
+      const qs = new URLSearchParams({ path: repoPath });
+      if (useOffline) qs.set('offlineOnly', '1');
+      const res = await fetch(`/api/rea-docs?${qs.toString()}`);
       const data = await res.json();
       if (res.status === 404 && data?.provenance === 'missing_original_on_disk') {
         setLoadedDoc({ ...(data as LoadedDocState), httpStatus: res.status });
@@ -119,7 +141,7 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
     } finally {
       setDocLoading(false);
     }
-  }, []);
+  }, [offlineOnly]);
 
   const handleSelectSubTab = (next: RepoSubTab) => {
     setSubTab(next);
@@ -158,19 +180,38 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
     });
   }, [targetCategory, targetSearch]);
 
-  const filteredDocSections = useMemo(() => {
+  const filteredReconciledGuides = useMemo(() => {
     const q = docSearch.trim().toLowerCase();
-    if (!q) return REA_DOCUMENTATION_SECTIONS;
-    return REA_DOCUMENTATION_SECTIONS.map((sec) => ({
-      section: sec.section,
-      items: sec.items.filter(
-        (item) =>
-          item.title.toLowerCase().includes(q) ||
-          item.source.toLowerCase().includes(q) ||
-          sec.section.toLowerCase().includes(q)
-      ),
-    })).filter((sec) => sec.items.length > 0);
-  }, [docSearch]);
+    const matchMembership = (m: CorpusMembership): boolean => {
+      if (corpusFilter === 'guide_union') {
+        return m === 'SHARED_125' || m === 'TAG_6_10_1_ONLY_4' || m === 'EXTENDED_ONLY_31';
+      }
+      if (corpusFilter === 'upstream_129') {
+        return m === 'SHARED_125' || m === 'TAG_6_10_1_ONLY_4';
+      }
+      if (corpusFilter === 'shared_125') return m === 'SHARED_125';
+      if (corpusFilter === 'upstream_only_4') return m === 'TAG_6_10_1_ONLY_4';
+      if (corpusFilter === 'extended_only_31') return m === 'EXTENDED_ONLY_31';
+      return false;
+    };
+
+    const grouped = new Map<string, typeof corpusManifest.entries>();
+    for (const entry of corpusManifest.entries) {
+      if (!matchMembership(entry.membership)) continue;
+      if (
+        q &&
+        !entry.title.toLowerCase().includes(q) &&
+        !entry.repoPath.toLowerCase().includes(q) &&
+        !entry.section.toLowerCase().includes(q)
+      ) {
+        continue;
+      }
+      const list = grouped.get(entry.section) ?? [];
+      list.push(entry);
+      grouped.set(entry.section, list);
+    }
+    return Array.from(grouped.entries()).map(([section, items]) => ({ section, items }));
+  }, [corpusManifest, corpusFilter, docSearch]);
 
   const filteredSkills = useMemo(() => {
     const q = docSearch.trim().toLowerCase();
@@ -215,13 +256,13 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
             <span aria-hidden="true">·</span>
             <span className="font-mono tabular-nums">{REA_TOOL_FAMILY_IDS.length} Tool Families</span>
             <span aria-hidden="true">·</span>
-            <span className="font-mono tabular-nums">{totalDocsCount} Official Guides</span>
+            <span className="font-mono tabular-nums">{reconciledGuideCount} Reconciled Guides ({upstreamTagCount} Tag 6.10.1 + {extendedOnlyCount} Ext)</span>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
             Reverse Engineer Anything Repository Hub
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-            Complete interactive mirror of <span className="font-mono">github.com/morluto/rea</span>: browse all {REA_SUPPORTED_TARGETS.length} supported target formats, configure the {REA_TOOL_FAMILY_IDS.length} MCP tool families and 6 guided investigation workflows, inspect all {totalBridgeFiles} native/runtime bridge modules, and read every official guide and skill directly.
+            Interactive mirror of <span className="font-mono">github.com/morluto/rea</span> pinned to <span className="font-mono">rea-agents-6.10.1</span>: browse all {REA_SUPPORTED_TARGETS.length} supported target formats, configure the {REA_TOOL_FAMILY_IDS.length} MCP tool families and 6 guided investigation workflows, inspect all {totalBridgeFiles} native/runtime bridge modules, and verify reconciled guides and skills directly.
           </p>
         </div>
 
@@ -254,7 +295,7 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
             { id: 'overview', label: 'Overview & Bridges', icon: FolderGit2 },
             { id: 'targets', label: `Supported Targets (${REA_SUPPORTED_TARGETS.length})`, icon: Boxes },
             { id: 'tools_workflows', label: 'Tool Families & Workflows', icon: Layers },
-            { id: 'docs_skills', label: `Docs (${totalDocsCount}) & Skills (${REA_MANAGED_SKILLS.length})`, icon: BookOpen },
+            { id: 'docs_skills', label: `Docs (${reconciledGuideCount}) & Skills (${REA_MANAGED_SKILLS.length})`, icon: BookOpen },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -310,12 +351,12 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
               </div>
             </div>
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-1">
-              <div className="text-xs text-slate-500 dark:text-slate-400">Official Docs &amp; Skills</div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">Reconciled Docs &amp; Skills</div>
               <div className="text-2xl font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                {totalDocsCount + REA_MANAGED_SKILLS.length}
+                {corpusManifest.counts.totalReconciledPaths}
               </div>
               <div className="text-xs text-slate-600 dark:text-slate-400">
-                {totalDocsCount} guides in {REA_DOCUMENTATION_SECTIONS.length} sections + {REA_MANAGED_SKILLS.length} managed skill files
+                {upstreamTagCount} tag 6.10.1 + {extendedOnlyCount} ext guides ({REA_DOCUMENTATION_SECTIONS.length} sections) + {REA_MANAGED_SKILLS.length} skills + 4 root
               </div>
             </div>
           </div>
@@ -867,206 +908,276 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
         </div>
       )}
 
-      {/* SUB-TAB 4: ALL 156 OFFICIAL DOCS & 9 MANAGED SKILL FILES */}
+      {/* SUB-TAB 4: RECONCILED CORPUS (129 UPSTREAM VS 156 EXTENDED = 160 UNION + 9 SKILLS) */}
       {subTab === 'docs_skills' && (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* Left Index */}
-          <section className="xl:col-span-4 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-4">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                aria-label="Search official documentation and skills"
-                value={docSearch}
-                onChange={(e) => setDocSearch(e.target.value)}
-                placeholder="Search 156 guides & 9 skill files..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
-              />
+        <div className="space-y-4">
+          {/* Reconciled Corpus Provenance & Filter Strip */}
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-3">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 text-xs">
+              <div className="space-y-0.5">
+                <div className="font-semibold text-slate-900 dark:text-slate-100">
+                  Programmatically Reconciled REA Corpus ({corpusManifest.counts.guideUnionTotal} Guide Union + {corpusManifest.counts.managedSkills} Skills + {corpusManifest.counts.rootDocs} Root Docs)
+                </div>
+                <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                  Pinned {REA_UPSTREAM_PROVENANCE.tag} · commit {REA_UPSTREAM_PROVENANCE.commitSha.slice(0, 12)} · tree {REA_UPSTREAM_PROVENANCE.treeSha.slice(0, 12)} · License: {REA_UPSTREAM_PROVENANCE.license} · Zero floating main links
+                </div>
+              </div>
+              <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={offlineOnly}
+                  onChange={(e) => {
+                    const nextVal = e.target.checked;
+                    setOfflineOnly(nextVal);
+                    void fetchOfficialDoc(activeDocPath, nextVal);
+                  }}
+                />
+                Offline-Only Mode (Fail Closed)
+              </label>
             </div>
 
-            <div className="max-h-[680px] overflow-y-auto pr-1 space-y-4">
-              {/* Root Repo Files */}
-              <div className="space-y-1">
-                <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2">
-                  Repository Root ({REA_ROOT_DOCS.length})
-                </div>
-                {REA_ROOT_DOCS.map((doc) => {
-                  const active = activeDocPath === doc.repoPath;
-                  return (
-                    <button
-                      key={doc.id}
-                      type="button"
-                      onClick={() => void fetchOfficialDoc(doc.repoPath)}
-                      className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
-                        active
-                          ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 font-medium'
-                          : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      <span className="truncate font-mono">{doc.title}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Managed Skill Bundle */}
-              {filteredSkills.length > 0 && (
-                <div className="space-y-1">
-                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2">
-                    Managed Agent Skill Bundle ({filteredSkills.length})
-                  </div>
-                  {filteredSkills.map((sk) => {
-                    const active = activeDocPath === sk.repoPath;
-                    return (
-                      <button
-                        key={sk.id}
-                        type="button"
-                        onClick={() => void fetchOfficialDoc(sk.repoPath)}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors block ${
-                          active
-                            ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 font-medium'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <div className="truncate">{sk.title}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* All 22 Official Doc Sections (156 guides) */}
-              {filteredDocSections.map((sec) => (
-                <div key={sec.section} className="space-y-1">
-                  <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2">
-                    {sec.section} ({sec.items.length})
-                  </div>
-                  {sec.items.map((item) => {
-                    const repoPath = `docs/${item.source}`;
-                    const active = activeDocPath === repoPath;
-                    return (
-                      <button
-                        key={repoPath}
-                        type="button"
-                        onClick={() => void fetchOfficialDoc(repoPath)}
-                        className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors block ${
-                          active
-                            ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 font-medium'
-                            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                        }`}
-                      >
-                        <div className="truncate">{item.title}</div>
-                      </button>
-                    );
-                  })}
-                </div>
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-lg w-fit max-w-full">
+              {(
+                [
+                  { id: 'guide_union', label: `Guide Union (${corpusManifest.counts.guideUnionTotal})` },
+                  { id: 'upstream_129', label: `Upstream 6.10.1 (${corpusManifest.counts.upstreamTagGuides})` },
+                  { id: 'shared_125', label: `Shared (${corpusManifest.counts.sharedGuides})` },
+                  { id: 'upstream_only_4', label: `Upstream-Only (${corpusManifest.counts.upstreamTagOnlyGuides})` },
+                  { id: 'extended_only_31', label: `Extended (${corpusManifest.counts.extendedOnlyGuides})` },
+                  { id: 'skills_9', label: `Skills (${corpusManifest.counts.managedSkills})` },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setCorpusFilter(f.id)}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                    corpusFilter === f.id
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
+                  }`}
+                >
+                  {f.label}
+                </button>
               ))}
             </div>
-          </section>
+          </div>
 
-          {/* Right Live Official Document Reader */}
-          <section className="xl:col-span-8 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800/80">
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                  <Code2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="font-mono truncate">{activeDocPath}</span>
-                  {loadedDoc && (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      {loadedDoc.originalAvailable ? (
-                        <span className="px-2 py-0.5 text-[11px] font-medium rounded border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800">
-                          Verified Original ({loadedDoc.revision})
-                          {loadedDoc.originalSha256 ? ` · SHA-256 ${loadedDoc.originalSha256.slice(0, 12)}…` : ''}
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 text-[11px] font-medium rounded border bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800">
-                          Original Not Bundled (HTTP {loadedDoc.httpStatus} at {loadedDoc.revision})
-                        </span>
-                      )}
-                      <span aria-hidden="true">·</span>
-                      <span className="font-mono tabular-nums">{(loadedDoc.byteLength / 1024).toFixed(1)} KB</span>
-                    </>
-                  )}
-                </div>
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            {/* Left Index */}
+            <section className="xl:col-span-4 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-4">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  aria-label="Search official documentation and skills"
+                  value={docSearch}
+                  onChange={(e) => setDocSearch(e.target.value)}
+                  placeholder="Search 160 reconciled guides & 9 skills..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-600"
+                />
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {loadedDoc && (loadedDoc.content || loadedDoc.companionGuide) && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      void handleCopyText(
-                        'doc_md',
-                        loadedDoc.content ?? loadedDoc.companionGuide ?? '',
-                        activeDocPath
-                      )
-                    }
-                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded transition-colors"
-                  >
-                    {copiedKey === 'doc_md' ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    {loadedDoc.originalAvailable ? 'Copy Original Markdown' : 'Copy Companion Note'}
-                  </button>
-                )}
-                <a
-                  href={`${REA_REPO_META.githubUrl}/blob/rea-agents-${REA_REPO_META.version}/${activeDocPath}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded transition-colors"
-                >
-                  Open Pinned Tag on GitHub
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </div>
-            </div>
 
-            {docLoading ? (
-              <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Loading pinned morluto/rea ({`rea-agents-${REA_REPO_META.version}`}) document...
-              </div>
-            ) : docError ? (
-              <div
-                role="alert"
-                className="p-4 text-xs text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/70 rounded-md"
-              >
-                {docError}
-              </div>
-            ) : loadedDoc ? (
-              <div className="space-y-4">
-                {!loadedDoc.originalAvailable && (
-                  <div
-                    role="status"
-                    className="p-3.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200 space-y-1"
-                  >
-                    <div className="font-semibold">
-                      Original upstream file is not bundled locally (HTTP {loadedDoc.httpStatus} for {loadedDoc.revision})
+              <div className="max-h-[680px] overflow-y-auto pr-1 space-y-4">
+                {/* Root Repo Files */}
+                {corpusFilter === 'guide_union' && (
+                  <div className="space-y-1">
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2">
+                      Repository Root ({REA_ROOT_DOCS.length})
                     </div>
-                    <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
-                      Showing generated workbench companion summary below instead of claiming original upstream markdown is present.
-                    </p>
+                    {REA_ROOT_DOCS.map((doc) => {
+                      const active = activeDocPath === doc.repoPath;
+                      return (
+                        <button
+                          key={doc.id}
+                          type="button"
+                          onClick={() => void fetchOfficialDoc(doc.repoPath)}
+                          className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+                            active
+                              ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 font-medium'
+                              : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          <span className="truncate font-mono">{doc.title}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
-                <div className="min-w-0 max-w-full break-words space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed [&_h1]:text-lg [&_h1]:font-semibold [&_h1]:text-slate-900 dark:[&_h1]:text-slate-100 [&_h1]:mb-2 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-slate-900 dark:[&_h2]:text-slate-100 [&_h2]:mt-5 [&_h2]:mb-1.5 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-slate-900 dark:[&_h3]:text-slate-100 [&_h3]:mt-4 [&_h3]:mb-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1 [&_pre]:overflow-x-auto [&_pre]:max-w-full [&_pre]:p-3.5 [&_pre]:rounded-md [&_pre]:bg-slate-900 dark:[&_pre]:bg-slate-950 [&_pre]:border [&_pre]:border-slate-800 [&_pre]:text-slate-100 [&_pre]:font-mono [&_pre]:text-xs [&_code]:font-mono [&_code]:text-xs [&_code]:break-words [&_pre_code]:break-normal [&_a]:text-blue-700 dark:[&_a]:text-blue-400 [&_a]:underline [&_table]:w-full [&_table]:text-xs [&_table]:border-collapse [&_th]:text-left [&_th]:p-2 [&_th]:border [&_th]:border-slate-200 dark:[&_th]:border-slate-700 [&_td]:p-2 [&_td]:border [&_td]:border-slate-200 dark:[&_td]:border-slate-700">
-                  <Markdown
-                    components={{
-                      a: ({ href, children }) => (
-                        <a
-                          href={href && /^https?:\/\//i.test(href) ? href : undefined}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          {children}
-                        </a>
-                      ),
-                      img: () => null,
-                    }}
+
+                {/* Managed Skill Bundle */}
+                {(corpusFilter === 'guide_union' || corpusFilter === 'skills_9') &&
+                  filteredSkills.length > 0 && (
+                    <div className="space-y-1">
+                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2">
+                        Managed Agent Skill Bundle ({filteredSkills.length})
+                      </div>
+                      {filteredSkills.map((sk) => {
+                        const active = activeDocPath === sk.repoPath;
+                        return (
+                          <button
+                            key={sk.id}
+                            type="button"
+                            onClick={() => void fetchOfficialDoc(sk.repoPath)}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors block ${
+                              active
+                                ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 font-medium'
+                                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <div className="truncate">{sk.title}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                {/* Reconciled Guide Sections */}
+                {corpusFilter !== 'skills_9' &&
+                  filteredReconciledGuides.map((sec) => (
+                    <div key={sec.section} className="space-y-1">
+                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 px-2">
+                        {sec.section} ({sec.items.length})
+                      </div>
+                      {sec.items.map((item) => {
+                        const active = activeDocPath === item.repoPath;
+                        return (
+                          <button
+                            key={item.repoPath}
+                            type="button"
+                            onClick={() => void fetchOfficialDoc(item.repoPath)}
+                            className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+                              active
+                                ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 font-medium'
+                                : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <span className="truncate">{item.title}</span>
+                            {item.membership === 'TAG_6_10_1_ONLY_4' && (
+                              <span className="text-[10px] font-mono text-amber-700 dark:text-amber-400 shrink-0">
+                                tag-only
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+              </div>
+            </section>
+
+            {/* Right Live Official Document Reader */}
+            <section className="xl:col-span-8 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800/80">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                    <Code2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="font-mono truncate">{activeDocPath}</span>
+                    {loadedDoc && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        {loadedDoc.originalAvailable ? (
+                          <span className="px-2 py-0.5 text-[11px] font-medium rounded border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800">
+                            Verified Original ({loadedDoc.revision})
+                            {loadedDoc.originalSha256 ? ` · SHA-256 ${loadedDoc.originalSha256.slice(0, 12)}…` : ''}
+                          </span>
+                        ) : loadedDoc.provenance === 'workbench_companion_reference' ? (
+                          <span className="px-2 py-0.5 text-[11px] font-medium rounded border bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800">
+                            Local Offline Reference (SHA-256 Verified · Non-Original)
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 text-[11px] font-medium rounded border bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+                            Original Not Bundled (HTTP {loadedDoc.httpStatus} at {loadedDoc.revision})
+                          </span>
+                        )}
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">{(loadedDoc.byteLength / 1024).toFixed(1)} KB</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {loadedDoc && (loadedDoc.content || loadedDoc.companionGuide) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void handleCopyText(
+                          'doc_md',
+                          loadedDoc.content ?? loadedDoc.companionGuide ?? '',
+                          activeDocPath
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded transition-colors"
+                    >
+                      {copiedKey === 'doc_md' ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      {loadedDoc.originalAvailable ? 'Copy Original Markdown' : 'Copy Offline Note'}
+                    </button>
+                  )}
+                  <a
+                    href={`${REA_REPO_META.githubUrl}/blob/${REA_UPSTREAM_PROVENANCE.commitSha}/${activeDocPath}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded transition-colors"
                   >
-                    {loadedDoc.content ?? loadedDoc.companionGuide ?? ''}
-                  </Markdown>
+                    Open Pinned Commit
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
                 </div>
               </div>
-            ) : null}
-          </section>
+
+              {docLoading ? (
+                <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Loading pinned morluto/rea ({REA_UPSTREAM_PROVENANCE.commitSha.slice(0, 12)}) document...
+                </div>
+              ) : docError ? (
+                <div
+                  role="alert"
+                  className="p-4 text-xs text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/70 rounded-md"
+                >
+                  {docError}
+                </div>
+              ) : loadedDoc ? (
+                <div className="space-y-4">
+                  {!loadedDoc.originalAvailable && (
+                    <div
+                      role="status"
+                      className="p-3.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200 space-y-1"
+                    >
+                      <div className="font-semibold">
+                        {loadedDoc.provenance === 'workbench_companion_reference'
+                          ? 'Serving verified local workbench companion reference (non-original upstream markdown)'
+                          : `Original upstream file is not bundled locally (HTTP ${loadedDoc.httpStatus} for ${loadedDoc.revision})`}
+                      </div>
+                      <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+                        {offlineOnly
+                          ? 'Offline-Only fail-closed mode is active; live GitHub fetches are blocked.'
+                          : 'Showing local companion reference instead of fabricating original upstream raw bytes.'}
+                      </p>
+                    </div>
+                  )}
+                  <div className="min-w-0 max-w-full break-words space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed [&_h1]:text-lg [&_h1]:font-semibold [&_h1]:text-slate-900 dark:[&_h1]:text-slate-100 [&_h1]:mb-2 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-slate-900 dark:[&_h2]:text-slate-100 [&_h2]:mt-5 [&_h2]:mb-1.5 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-slate-900 dark:[&_h3]:text-slate-100 [&_h3]:mt-4 [&_h3]:mb-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1 [&_pre]:overflow-x-auto [&_pre]:max-w-full [&_pre]:p-3.5 [&_pre]:rounded-md [&_pre]:bg-slate-900 dark:[&_pre]:bg-slate-950 [&_pre]:border [&_pre]:border-slate-800 [&_pre]:text-slate-100 [&_pre]:font-mono [&_pre]:text-xs [&_code]:font-mono [&_code]:text-xs [&_code]:break-words [&_pre_code]:break-normal [&_a]:text-blue-700 dark:[&_a]:text-blue-400 [&_a]:underline [&_table]:w-full [&_table]:text-xs [&_table]:border-collapse [&_th]:text-left [&_th]:p-2 [&_th]:border [&_th]:border-slate-200 dark:[&_th]:border-slate-700 [&_td]:p-2 [&_td]:border [&_td]:border-slate-200 dark:[&_td]:border-slate-700">
+                    <Markdown
+                      components={{
+                        a: ({ href, children }) => (
+                          <a
+                            href={href && /^https?:\/\//i.test(href) ? href : undefined}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {children}
+                          </a>
+                        ),
+                        img: () => null,
+                      }}
+                    >
+                      {loadedDoc.content ?? loadedDoc.companionGuide ?? ''}
+                    </Markdown>
+                  </div>
+                </div>
+              ) : null}
+            </section>
+          </div>
         </div>
       )}
     </div>

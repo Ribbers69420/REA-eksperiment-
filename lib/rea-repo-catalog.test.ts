@@ -51,7 +51,8 @@ test('normalizeGitHubMarkdown strips raw HTML wrappers and resolves relative lin
   const out = normalizeGitHubMarkdown(sample, 'README.md');
   assert.doesNotMatch(out, /<div|<\/div>/i);
   assert.doesNotMatch(out, /!\[Flow\]/);
-  assert.match(out, /https:\/\/github\.com\/morluto\/rea\/blob\/main\/docs\/getting-started\/installation\.md/);
+  assert.match(out, /https:\/\/github\.com\/morluto\/rea\/blob\/8bb01b514ac766c0c3ecc8f362bd38186eaec9c2\/docs\/getting-started\/installation\.md/);
+  assert.doesNotMatch(out, /\/blob\/main\//);
 });
 
 test('REA_MCP_TOOL_FAMILIES scoping accurately gates guided workflows and generates valid prompts/get JSON', () => {

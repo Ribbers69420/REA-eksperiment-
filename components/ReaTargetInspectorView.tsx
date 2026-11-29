@@ -22,7 +22,7 @@ import {
   type JsAnalysisEvidenceResult,
   type RlEnvironmentBuilderInput,
 } from '@/lib/rea-static-analyzer';
-import { computeFileSha256AndHeader } from '@/lib/sha256';
+import { computeBlobSha256WithRecord, type VerificationRecord } from '@/lib/crypto';
 import { CodeArtifactBox } from './CodeArtifactBox';
 
 type InspectorSubTab = 'js_electron' | 'binary_magic' | 'rl_agentenv';
@@ -64,6 +64,7 @@ export function ReaTargetInspectorView({ onToast }: ReaTargetInspectorViewProps)
     matchesBrowser: boolean | null;
     error: string | null;
   }>({ checking: false, serverSha256: null, matchesBrowser: null, error: null });
+  const [hashRecord, setHashRecord] = useState<VerificationRecord | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   // RL AgentEnv builder state
@@ -118,6 +119,7 @@ export function ReaTargetInspectorView({ onToast }: ReaTargetInspectorViewProps)
     const spec = BINARY_SPECIMENS.find((b) => b.id === specId);
     if (!spec) return;
     setUploadError(null);
+    setHashRecord(null);
     setServerCrossCheck({ checking: false, serverSha256: null, matchesBrowser: null, error: null });
     setActiveFileForCrossCheck(null);
     setActiveBinaryId(spec.id);
@@ -135,23 +137,23 @@ export function ReaTargetInspectorView({ onToast }: ReaTargetInspectorViewProps)
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      // Stream ALL bytes in 1 MiB chunks for true FIPS 180-4 SHA-256 while retaining only the leading 64 KB for header classification
-      const { sha256, headerBytes, originalFileSizeBytes } = await computeFileSha256AndHeader(
-        file,
-        65_536
-      );
+      // Web Crypto API within bounded RAM ceiling + incremental FIPS 180-4 fallback for large files
+      const { sha256, headerBytes, record } = await computeBlobSha256WithRecord(file, 65_536, {
+        crossVerify: file.size <= 4 * 1024 * 1024,
+      });
+      setHashRecord(record);
       setActiveBinaryId('custom_file');
       setActiveFileForCrossCheck(file.size <= 10 * 1024 * 1024 ? file : null);
       setBinaryResult(
         inspectBinaryHeaderBytes({
           fileName: file.name,
           bytes: headerBytes,
-          originalFileSizeBytes,
+          originalFileSizeBytes: record.actualByteLength,
           fullFileSha256: sha256,
         })
       );
       onToast(
-        `Hashed all ${originalFileSizeBytes.toLocaleString()} bytes (SHA-256) and inspected ${headerBytes.byteLength.toLocaleString()} header bytes locally.`
+        `Hashed ${record.bytesProcessed.toLocaleString()} bytes via ${record.executedEngine} (${record.status}) and inspected ${headerBytes.byteLength.toLocaleString()} header bytes.`
       );
     } catch {
       setUploadError('Could not hash or read selected file.');
@@ -648,6 +650,18 @@ export function ReaTargetInspectorView({ onToast }: ReaTargetInspectorViewProps)
                     </span>
                   </div>
                 </div>
+
+                {hashRecord && (
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center gap-2 font-mono text-[11px] text-slate-600 dark:text-slate-400">
+                    <span>Engine: {hashRecord.executedEngine}</span>
+                    {hashRecord.independentVerificationEngine && (
+                      <span>· Cross-Engine: {hashRecord.independentVerificationEngine}</span>
+                    )}
+                    <span>· Status: {hashRecord.status}</span>
+                    <span>· {hashRecord.durationMs} ms</span>
+                    <span>· {hashRecord.runId}</span>
+                  </div>
+                )}
 
                 {serverCrossCheck.error && (
                   <div role="alert" className="p-2 rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-[11px] text-red-800 dark:text-red-300">

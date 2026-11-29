@@ -18,6 +18,7 @@ import {
   type RuntimeHygieneSnapshot,
   type SelfHealAction,
 } from '@/lib/self-heal-engine';
+import { verifyLocalMutationAuth } from '@/lib/local-auth-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -299,6 +300,10 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  const auth = verifyLocalMutationAuth(req);
+  if (!auth.authorized) {
+    return NextResponse.json({ error: auth.reason || 'Unauthorized local mutation.' }, { status: 403 });
+  }
   try {
     const body = await req.json().catch(() => ({}));
     const rawAction = typeof body?.action === 'string' ? body.action.trim() : 'scan';

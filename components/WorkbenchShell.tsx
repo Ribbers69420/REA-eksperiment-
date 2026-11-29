@@ -5,7 +5,9 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   Binary,
+  ClipboardCheck,
   ClipboardList,
+  Cpu,
   Database,
   FileCode2,
   FolderGit2,
@@ -55,9 +57,13 @@ import { DoctorAndResearchView } from './DoctorAndResearchView';
 import { SavedWorkspaceView } from './SavedWorkspaceView';
 import { ReaRepoExplorerView } from './ReaRepoExplorerView';
 import { ReaTargetInspectorView } from './ReaTargetInspectorView';
+import { AuditLedger } from './AuditLedger';
+import { WeightSpaceRsiLabView } from './WeightSpaceRsiLabView';
 
 type NavSectionId =
   | 'ai_readiness'
+  | 'audit_ledger'
+  | 'weight_space_lab'
   | 'rea_repository'
   | 'target_inspector'
   | 'runtime_validator'
@@ -83,9 +89,21 @@ const NAV_ITEMS: {
     icon: Activity,
   },
   {
+    id: 'audit_ledger',
+    label: 'Audit & Ledger',
+    breadcrumb: 'Verification / Dual-Track Audit Ledger, Experiment & Source Registries',
+    icon: ClipboardCheck,
+  },
+  {
+    id: 'weight_space_lab',
+    label: 'Weight & RSI Lab',
+    breadcrumb: 'Research / LoRA-NF4, FWSP OrthGate, Qwen3.5/3.8 & Bounded RSI',
+    icon: Cpu,
+  },
+  {
     id: 'rea_repository',
     label: 'REA Repository',
-    breadcrumb: 'morluto/rea / Targets, Tool Families, Bridges & 156 Docs',
+    breadcrumb: 'morluto/rea / Targets, Tool Families, Bridges & 160 Reconciled Docs',
     icon: FolderGit2,
   },
   {
@@ -735,6 +753,8 @@ export function WorkbenchShell() {
                   onToast={showToast}
                 />
               )}
+              {activeNav === 'audit_ledger' && <AuditLedger onToast={showToast} />}
+              {activeNav === 'weight_space_lab' && <WeightSpaceRsiLabView onToast={showToast} />}
               {activeNav === 'rea_repository' && (
                 <ReaRepoExplorerView
                   onOpenInspector={() => handleSelectNav('target_inspector')}

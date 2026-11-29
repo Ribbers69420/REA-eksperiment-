@@ -748,7 +748,7 @@ export function normalizeGitHubMarkdown(rawMarkdown: string, repoPath: string): 
         stack.push(seg);
       }
     }
-    return `${REA_REPO_META.githubUrl}/blob/main/${stack.join('/')}${anchor}`;
+    return `${REA_REPO_META.githubUrl}/blob/8bb01b514ac766c0c3ecc8f362bd38186eaec9c2/${stack.join('/')}${anchor}`;
   };
 
   let text = rawMarkdown.replace(/\r\n/g, '\n');

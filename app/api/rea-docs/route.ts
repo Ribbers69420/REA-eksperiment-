@@ -1,22 +1,32 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
-  isAllowedRepoDocPath,
   normalizeGitHubMarkdown,
   REA_REPO_META,
 } from '@/lib/rea-repo-catalog';
+import {
+  buildCorpusReconciliationManifest,
+  getBundledLocalSnapshot,
+  isReconciledRepoDocPath,
+  REA_UPSTREAM_PROVENANCE,
+  verifyBundledLocalSnapshotIntegrity,
+} from '@/lib/rea-corpus-reconciliation';
 
-const PINNED_REVISION = `rea-agents-${REA_REPO_META.version}`;
-const RAW_GITHUB_BASE = `https://raw.githubusercontent.com/${REA_REPO_META.owner}/${REA_REPO_META.repo}/${PINNED_REVISION}/`;
+const PINNED_COMMIT = REA_UPSTREAM_PROVENANCE.commitSha;
+const PINNED_TAG = REA_UPSTREAM_PROVENANCE.tag;
+const RAW_GITHUB_COMMIT_BASE = `${REA_UPSTREAM_PROVENANCE.pinnedRawBaseUrl}/`;
 const MAX_DOC_BYTES = 250_000;
 
 export async function GET(req: NextRequest) {
   const docPath = (req.nextUrl.searchParams.get('path') ?? '').trim();
+  const offlineOnly =
+    req.nextUrl.searchParams.get('offlineOnly') === '1' ||
+    process.env.REA_OFFLINE_ONLY === '1';
 
-  if (!docPath || !isAllowedRepoDocPath(docPath)) {
+  if (!docPath || !isReconciledRepoDocPath(docPath)) {
     return NextResponse.json(
       {
-        error: 'Requested path is not in the verified morluto/rea repository document allowlist.',
+        error: 'Requested path is not in the reconciled morluto/rea repository document allowlist.',
         code: 'INVALID_REPO_DOC_PATH',
       },
       {
@@ -26,8 +36,76 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const githubBlobUrl = `${REA_REPO_META.githubUrl}/blob/${PINNED_REVISION}/${docPath}`;
-  const fetchUrl = `${RAW_GITHUB_BASE}${docPath}`;
+  const githubBlobUrl = `${REA_UPSTREAM_PROVENANCE.pinnedBlobBaseUrl}/${docPath}`;
+  const manifest = buildCorpusReconciliationManifest();
+  const entry = manifest.entries.find((e) => e.repoPath === docPath) ?? null;
+  const localSnap = getBundledLocalSnapshot(docPath);
+
+  // Fail-closed offline mode: NEVER initiate outbound network requests
+  if (offlineOnly) {
+    if (localSnap) {
+      const check = verifyBundledLocalSnapshotIntegrity(localSnap);
+      return NextResponse.json(
+        {
+          path: docPath,
+          revision: `${PINNED_TAG} (${PINNED_COMMIT.slice(0, 12)})`,
+          commitSha: PINNED_COMMIT,
+          membership: entry?.membership ?? null,
+          license: localSnap.license,
+          source: 'local_offline_companion_snapshot',
+          provenance: localSnap.provenance,
+          originalAvailable: false,
+          localSnapshotVerified: check.valid,
+          originalSha256: null,
+          localSnapshotSha256: check.recomputedSha256,
+          originalByteLength: null,
+          githubUrl: githubBlobUrl,
+          content: null,
+          companionGuide: localSnap.rawText,
+          byteLength: localSnap.rawByteLength,
+          truncated: false,
+        },
+        {
+          status: 200,
+          headers: { 'X-Content-Type-Options': 'nosniff' },
+        }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        path: docPath,
+        revision: `${PINNED_TAG} (${PINNED_COMMIT.slice(0, 12)})`,
+        commitSha: PINNED_COMMIT,
+        membership: entry?.membership ?? null,
+        license: REA_UPSTREAM_PROVENANCE.license,
+        source: 'missing_original',
+        provenance: 'missing_original_on_disk',
+        originalAvailable: false,
+        localSnapshotVerified: false,
+        originalSha256: null,
+        originalByteLength: null,
+        githubUrl: githubBlobUrl,
+        content: null,
+        companionGuide: [
+          `# ${docPath} — Offline Mode Active (Original File Not Bundled)`,
+          '',
+          `Fail-closed offline mode prevented outbound GitHub fetches. Original upstream bytes for \`${docPath}\` at commit \`${PINNED_COMMIT}\` are not stored locally.`,
+          `- **Membership**: \`${entry?.membership ?? 'unknown'}\``,
+          `- **Canonical Pinned Commit URL**: ${githubBlobUrl}`,
+        ].join('\n'),
+        byteLength: 0,
+        truncated: false,
+      },
+      {
+        status: 404,
+        headers: { 'X-Content-Type-Options': 'nosniff' },
+      }
+    );
+  }
+
+  // Online mode: fetch directly from immutable pinned commit SHA (never moving `main`)
+  const fetchUrl = `${RAW_GITHUB_COMMIT_BASE}${docPath}`;
 
   try {
     const controller = new AbortController();
@@ -43,7 +121,7 @@ export async function GET(req: NextRequest) {
     clearTimeout(timer);
 
     if (!upstream.ok) {
-      throw new Error(`Upstream GitHub tag ${PINNED_REVISION} returned HTTP ${upstream.status}`);
+      throw new Error(`Upstream commit ${PINNED_COMMIT.slice(0, 12)} returned HTTP ${upstream.status}`);
     }
 
     const rawBytes = Buffer.from(await upstream.arrayBuffer());
@@ -51,16 +129,19 @@ export async function GET(req: NextRequest) {
     const rawText = rawBytes.toString('utf8');
     const truncated = rawBytes.byteLength > MAX_DOC_BYTES;
     const boundedText = truncated
-      ? `${rawText.slice(0, MAX_DOC_BYTES)}\n\n---\n*Truncated at ${(MAX_DOC_BYTES / 1000).toFixed(0)} KB for browser rendering. Open on GitHub for the full file.*`
+      ? `${rawText.slice(0, MAX_DOC_BYTES)}\n\n---\n*Truncated at ${(MAX_DOC_BYTES / 1000).toFixed(0)} KB for browser rendering. Open pinned commit on GitHub for the full file.*`
       : rawText;
     const content = normalizeGitHubMarkdown(boundedText, docPath);
 
     return NextResponse.json(
       {
         path: docPath,
-        revision: PINNED_REVISION,
-        source: 'github_pinned_tag',
-        provenance: 'verified_original_github_tag',
+        revision: `${PINNED_TAG} (${PINNED_COMMIT.slice(0, 12)})`,
+        commitSha: PINNED_COMMIT,
+        membership: entry?.membership ?? null,
+        license: REA_UPSTREAM_PROVENANCE.license,
+        source: 'github_pinned_commit',
+        provenance: 'verified_original_github_commit',
         originalAvailable: true,
         originalSha256,
         originalByteLength: rawBytes.byteLength,
@@ -75,35 +156,44 @@ export async function GET(req: NextRequest) {
       }
     );
   } catch (err) {
-    const companionGuide = [
-      `# ${docPath} — Original File Not Bundled Locally`,
-      '',
-      `The original upstream document from \`${REA_REPO_META.fullName}@${PINNED_REVISION}\` is **not bundled on disk** in this workbench revision, and live GitHub fetch failed (${err instanceof Error ? err.message : 'offline/network unavailable'}).`,
-      '',
-      '## Provenance Notice',
-      `- **Status**: \`missing_original_on_disk\` (HTTP 404 — NOT an original upstream guide)`,
-      `- **Pinned Upstream Revision**: \`${PINNED_REVISION}\``,
-      `- **Requested Path**: \`${docPath}\``,
-      `- **Canonical GitHub URL**: ${githubBlobUrl}`,
-      `- **Local CLI Lookup (after installing rea-agents)**: \`rea guidance --query "${docPath.replace(/\.md$/, '').split('/').pop() || 'rea'}"\``,
-    ].join('\n');
+    // Never claim companion text is original upstream raw markdown — return HTTP 404 for missing original
+    // while surfacing verified local companion reference when available.
+    const snapCheck = localSnap ? verifyBundledLocalSnapshotIntegrity(localSnap) : null;
+    const companionGuide = localSnap
+      ? localSnap.rawText
+      : [
+          `# ${docPath} — Original File Not Bundled Locally`,
+          '',
+          `The original upstream document from \`${REA_REPO_META.fullName}@${PINNED_COMMIT}\` is **not bundled on disk** and live fetch failed (${err instanceof Error ? err.message : 'offline/network unavailable'}).`,
+          '',
+          '## Provenance Notice',
+          `- **Status**: \`missing_original_on_disk\` (HTTP 404 — NOT an original upstream guide)`,
+          `- **Set Membership**: \`${entry?.membership ?? 'unknown'}\``,
+          `- **Pinned Upstream Commit**: \`${PINNED_COMMIT}\` (\`${PINNED_TAG}\`)`,
+          `- **License**: \`${REA_UPSTREAM_PROVENANCE.license}\``,
+          `- **Canonical GitHub URL**: ${githubBlobUrl}`,
+        ].join('\n');
 
-    // Never return HTTP 200 pretending fallback text is an original upstream document
     return NextResponse.json(
       {
         path: docPath,
-        revision: PINNED_REVISION,
-        source: 'missing_original',
-        provenance: 'missing_original_on_disk',
+        revision: `${PINNED_TAG} (${PINNED_COMMIT.slice(0, 12)})`,
+        commitSha: PINNED_COMMIT,
+        membership: entry?.membership ?? null,
+        license: REA_UPSTREAM_PROVENANCE.license,
+        source: localSnap ? 'local_offline_companion_snapshot' : 'missing_original',
+        provenance: localSnap ? localSnap.provenance : 'missing_original_on_disk',
         originalAvailable: false,
+        localSnapshotVerified: snapCheck ? snapCheck.valid : false,
+        localSnapshotSha256: snapCheck ? snapCheck.recomputedSha256 : null,
         originalSha256: null,
         originalByteLength: null,
         githubUrl: githubBlobUrl,
         content: null,
         companionGuide,
-        byteLength: 0,
+        byteLength: localSnap ? localSnap.rawByteLength : 0,
         truncated: false,
-        error: `Original document "${docPath}" at pinned tag ${PINNED_REVISION} is not bundled locally and could not be fetched from GitHub.`,
+        error: `Original document "${docPath}" at pinned commit ${PINNED_COMMIT.slice(0, 12)} could not be fetched from GitHub.`,
       },
       {
         status: 404,
