@@ -122,11 +122,11 @@ export function classifyGeminiError(error: unknown): ClassifiedGeminiError {
     };
   }
 
-  if (status === 503 || status === 504 || upperApiStatus === 'UNAVAILABLE') {
+  if (status === 503 || status === 504 || upperApiStatus === 'UNAVAILABLE' || upperMsg.includes('TIMED OUT')) {
     return {
-      status: 503,
-      code: 'SERVICE_UNAVAILABLE',
-      message: 'Gemini API is temporarily overloaded (503). Please retry in a few seconds.',
+      status: status === 504 || upperMsg.includes('TIMED OUT') ? 504 : 503,
+      code: upperMsg.includes('TIMED OUT') ? 'REQUEST_TIMEOUT' : 'SERVICE_UNAVAILABLE',
+      message: 'Gemini API is temporarily overloaded or timed out. Please retry in a few seconds.',
       retryable: true,
     };
   }
@@ -143,6 +143,25 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function runWithOptionalTimeout<T>(promise: Promise<T>, timeoutMs?: number): Promise<T> {
+  if (!timeoutMs || timeoutMs <= 0) {
+    return promise;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`Gemini request timed out after ${timeoutMs}ms`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 export async function runGeminiWithRetry<T>(
   operation: (model: string) => Promise<T>,
   options: {
@@ -150,12 +169,14 @@ export async function runGeminiWithRetry<T>(
     fallbackModel?: string;
     retriesPerModel?: number;
     baseDelayMs?: number;
+    timeoutMs?: number;
   } = {}
 ): Promise<{ result: T; model: string }> {
   const primaryModel = options.primaryModel ?? PRIMARY_GEMINI_MODEL;
   const fallbackModel = options.fallbackModel ?? FALLBACK_GEMINI_MODEL;
   const retriesPerModel = options.retriesPerModel ?? 1;
   const baseDelayMs = options.baseDelayMs ?? 700;
+  const timeoutMs = options.timeoutMs;
 
   const models =
     fallbackModel && fallbackModel !== primaryModel
@@ -168,7 +189,7 @@ export async function runGeminiWithRetry<T>(
     const model = models[mIdx];
     for (let attempt = 0; attempt <= retriesPerModel; attempt++) {
       try {
-        const result = await operation(model);
+        const result = await runWithOptionalTimeout(operation(model), timeoutMs);
         return { result, model };
       } catch (err) {
         lastError = err;
@@ -179,7 +200,7 @@ export async function runGeminiWithRetry<T>(
           throw err;
         }
 
-        // On quota exhaustion (429), move quickly to fallback model after at most 1 short wait
+        // On quota exhaustion (429) or timeout, move quickly to fallback model
         if (attempt < retriesPerModel) {
           await sleep(baseDelayMs * (attempt + 1));
           continue;

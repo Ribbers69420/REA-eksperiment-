@@ -58,6 +58,8 @@ export function DoctorAndResearchView({
     analysis: string;
     model: string;
     thinkingLevel: string;
+    fallback?: boolean;
+    fallbackNotice?: string;
   } | null>(null);
   const [savingDiag, setSavingDiag] = useState(false);
 
@@ -73,6 +75,8 @@ export function DoctorAndResearchView({
     answer: string;
     sources: { title: string; uri: string }[];
     model: string;
+    fallback?: boolean;
+    fallbackNotice?: string;
   } | null>(null);
   const [savingResearch, setSavingResearch] = useState(false);
 
@@ -506,8 +510,16 @@ export function DoctorAndResearchView({
               </div>
 
               {diagResult ? (
-                <div className="prose prose-sm prose-slate max-w-none prose-pre:bg-slate-900 prose-pre:text-slate-100 prose-code:font-mono prose-code:text-xs">
-                  <Markdown>{diagResult.analysis}</Markdown>
+                <div className="space-y-3">
+                  {diagResult.fallback && diagResult.fallbackNotice && (
+                    <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                      <span>{diagResult.fallbackNotice}</span>
+                    </div>
+                  )}
+                  <div className="prose prose-sm prose-slate max-w-none prose-pre:bg-slate-900 prose-pre:text-slate-100 prose-code:font-mono prose-code:text-xs">
+                    <Markdown>{diagResult.analysis}</Markdown>
+                  </div>
                 </div>
               ) : (
                 <div className="py-8 text-center space-y-1.5">
@@ -627,6 +639,12 @@ export function DoctorAndResearchView({
 
             {researchResult ? (
               <div className="space-y-5">
+                {researchResult.fallback && researchResult.fallbackNotice && (
+                  <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    <span>{researchResult.fallbackNotice}</span>
+                  </div>
+                )}
                 <div className="prose prose-sm prose-slate max-w-none prose-code:font-mono prose-code:text-xs">
                   <Markdown>{researchResult.answer}</Markdown>
                 </div>

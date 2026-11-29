@@ -7,11 +7,14 @@ import {
   getGeminiClient,
   runGeminiWithRetry,
 } from '@/lib/gemini';
+import { buildOfflineResearchBriefing } from '@/lib/offline-re-advisor';
 
 interface CachedResearchResponse {
   answer: string;
   sources: { title: string; uri: string }[];
   model: string;
+  fallback?: boolean;
+  fallbackNotice?: string;
   expiresAt: number;
 }
 
@@ -50,9 +53,11 @@ function setCachedResult(key: string, value: Omit<CachedResearchResponse, 'expir
 }
 
 export async function POST(req: NextRequest) {
+  let query = '';
+
   try {
     const body = (await req.json().catch(() => ({}))) as { query?: unknown };
-    const query = typeof body.query === 'string' ? body.query.trim() : '';
+    query = typeof body.query === 'string' ? body.query.trim() : '';
 
     if (!query || query.length > 600) {
       return NextResponse.json(
@@ -68,6 +73,8 @@ export async function POST(req: NextRequest) {
         answer: cached.answer,
         sources: cached.sources,
         model: cached.model,
+        fallback: Boolean(cached.fallback),
+        fallbackNotice: cached.fallbackNotice,
         cached: true,
       });
     }
@@ -90,8 +97,9 @@ export async function POST(req: NextRequest) {
       {
         primaryModel: PRIMARY_GEMINI_MODEL,
         fallbackModel: FALLBACK_GEMINI_MODEL,
-        retriesPerModel: 1,
-        baseDelayMs: 700,
+        retriesPerModel: 0,
+        baseDelayMs: 300,
+        timeoutMs: 8000,
       }
     );
 
@@ -116,17 +124,31 @@ export async function POST(req: NextRequest) {
       answer: answer || 'No summary text was returned for this query.',
       sources,
       model,
+      fallback: false,
     };
 
     setCachedResult(cacheKey, payload);
     return NextResponse.json(payload);
   } catch (error) {
     const classified = classifyGeminiError(error);
-    if (classified.status === 429 || classified.status === 503) {
-      console.warn(`Research grounding API ${classified.code} (${classified.status})`);
-    } else {
-      console.error(`Research grounding API error (${classified.code}):`, classified.message);
+    if (query) {
+      const offlineBriefing = buildOfflineResearchBriefing(query);
+      const reason =
+        classified.code === 'RESOURCE_EXHAUSTED'
+          ? 'Cloud Gemini search quota reached (429)'
+          : classified.code === 'API_KEY_MISSING'
+          ? 'Offline mode (no cloud key configured)'
+          : `Cloud search temporarily unavailable (${classified.status})`;
+
+      return NextResponse.json({
+        answer: offlineBriefing.answer,
+        sources: offlineBriefing.sources,
+        model: 'rea-local-kb',
+        fallback: true,
+        fallbackNotice: `${reason} — served automatically via Local REA Offline Knowledge Base.`,
+      });
     }
+
     return NextResponse.json(
       {
         error: classified.message,

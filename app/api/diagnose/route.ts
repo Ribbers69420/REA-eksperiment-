@@ -7,6 +7,7 @@ import {
   getGeminiClient,
   runGeminiWithRetry,
 } from '@/lib/gemini';
+import { buildOfflineDiagnosisMarkdown } from '@/lib/offline-re-advisor';
 
 const SYSTEM_INSTRUCTION = `You are a Principal Reverse-Engineering Systems Engineer specializing in morluto/rea (Reverse Engineer Anything), Windows 11 offline air-gapped deployments (Ghidra 12.2+ P0, JDK 25+, NTFS/ReFS DACLs, Job Objects, local stdio MCP for llama.cpp/LM Studio), macOS/Linux Hopper & Ghidra setups, and MCP client troubleshooting.
 
@@ -17,6 +18,10 @@ When diagnosing a user's \`rea doctor --json\` output, installation error, or of
 Keep the output crisp, structured with clean Markdown headings, and completely factual.`;
 
 export async function POST(req: NextRequest) {
+  let diagnosticInput = '';
+  let hostOs = 'windows_11_x64';
+  let context = '';
+
   try {
     const body = (await req.json().catch(() => ({}))) as {
       diagnosticInput?: unknown;
@@ -24,10 +29,10 @@ export async function POST(req: NextRequest) {
       context?: unknown;
     };
 
-    const diagnosticInput =
+    diagnosticInput =
       typeof body.diagnosticInput === 'string' ? body.diagnosticInput.trim() : '';
-    const hostOs = typeof body.hostOs === 'string' ? body.hostOs.trim().slice(0, 64) : 'windows_11_x64';
-    const context = typeof body.context === 'string' ? body.context.trim().slice(0, 2000) : '';
+    hostOs = typeof body.hostOs === 'string' ? body.hostOs.trim().slice(0, 64) : 'windows_11_x64';
+    context = typeof body.context === 'string' ? body.context.trim().slice(0, 2000) : '';
 
     if (!diagnosticInput || diagnosticInput.length > 20000) {
       return NextResponse.json(
@@ -56,38 +61,58 @@ export async function POST(req: NextRequest) {
           config: {
             systemInstruction: SYSTEM_INSTRUCTION,
             ...(activeModel === PRIMARY_GEMINI_MODEL
-              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } }
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } }
               : {}),
           },
         }),
       {
         primaryModel: PRIMARY_GEMINI_MODEL,
         fallbackModel: FALLBACK_GEMINI_MODEL,
-        retriesPerModel: 1,
-        baseDelayMs: 700,
+        retriesPerModel: 0,
+        baseDelayMs: 300,
+        timeoutMs: 8000,
       }
     );
 
     const analysis = response.text?.trim() || '';
     if (!analysis) {
-      return NextResponse.json(
-        { error: 'The diagnostic model returned an empty response. Please retry.' },
-        { status: 502 }
-      );
+      const offlineAnalysis = buildOfflineDiagnosisMarkdown({ diagnosticInput, hostOs, context });
+      return NextResponse.json({
+        analysis: offlineAnalysis,
+        model: 'rea-local-engine',
+        thinkingLevel: 'DETERMINISTIC',
+        fallback: true,
+        fallbackNotice:
+          'Cloud model returned an empty response — served via Local REA Offline Engine.',
+      });
     }
 
     return NextResponse.json({
       analysis,
       model,
       thinkingLevel: model === PRIMARY_GEMINI_MODEL ? 'HIGH' : 'DEFAULT',
+      fallback: false,
     });
   } catch (error) {
     const classified = classifyGeminiError(error);
-    if (classified.status === 429 || classified.status === 503) {
-      console.warn(`Diagnose API ${classified.code} (${classified.status})`);
-    } else {
-      console.error(`Diagnose API error (${classified.code}):`, classified.message);
+    if (diagnosticInput) {
+      const offlineAnalysis = buildOfflineDiagnosisMarkdown({ diagnosticInput, hostOs, context });
+      const reason =
+        classified.code === 'RESOURCE_EXHAUSTED'
+          ? 'Cloud Gemini quota reached (429)'
+          : classified.code === 'API_KEY_MISSING'
+          ? 'Offline mode (no cloud key configured)'
+          : `Cloud Gemini temporarily unavailable (${classified.status})`;
+
+      return NextResponse.json({
+        analysis: offlineAnalysis,
+        model: 'rea-local-engine',
+        thinkingLevel: 'DETERMINISTIC',
+        fallback: true,
+        fallbackNotice: `${reason} — served automatically via Local REA Offline Engine.`,
+      });
     }
+
     return NextResponse.json(
       {
         error: classified.message,

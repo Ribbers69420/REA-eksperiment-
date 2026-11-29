@@ -68,3 +68,19 @@ test('runGeminiWithRetry does not retry non-retryable 403 errors', async () => {
   );
   assert.equal(calls, 1);
 });
+
+test('runGeminiWithRetry fails over to fallback model when primary model exceeds timeoutMs', async () => {
+  const res = await runGeminiWithRetry(
+    async (model) => {
+      if (model === PRIMARY_GEMINI_MODEL) {
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        return 'too-slow';
+      }
+      return 'fast-fallback';
+    },
+    { retriesPerModel: 0, timeoutMs: 25 }
+  );
+
+  assert.equal(res.result, 'fast-fallback');
+  assert.equal(res.model, FALLBACK_GEMINI_MODEL);
+});
