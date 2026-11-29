@@ -1,13 +1,13 @@
+import os from 'node:os';
 import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
 import { mapNodePlatformToHostOsId } from '@/lib/readiness-engine';
 import {
-  ensureManagedHostToolchain,
   inspectGhidraDirectory,
   inspectHopper,
   inspectJavaHome,
   loadManagedWorkbenchEnv,
-  persistManagedWorkbenchEnv,
+  runJdkFunctionalSmokeTest,
   sanitizePathInput,
 } from '@/lib/host-probe';
 import { evaluateRuntimeEnvScan } from '@/lib/runtime-validator';
@@ -15,6 +15,10 @@ import { evaluateRuntimeEnvScan } from '@/lib/runtime-validator';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+/**
+ * Strictly read-only scan of server process.env and real host binaries.
+ * Never creates `.rea-runtime` and never synthesizes fake toolchain stubs.
+ */
 function scanServerProcessEnv() {
   const ghidraDir = sanitizePathInput(process.env.GHIDRA_INSTALL_DIR);
   const javaHome = sanitizePathInput(process.env.JAVA_HOME);
@@ -22,13 +26,31 @@ function scanServerProcessEnv() {
 
   const ghidraInfo = ghidraDir
     ? inspectGhidraDirectory(ghidraDir)
-    : { exists: false, version: null, headlessExists: false, decompilerExists: false };
+    : {
+        exists: false,
+        version: null,
+        headlessExists: false,
+        decompilerExists: false,
+        isStub: false,
+        stubReason: null,
+      };
   const javaInfo = javaHome
     ? inspectJavaHome(javaHome)
-    : { javaBinExists: false, javacBinExists: false, javaVersion: null };
+    : {
+        javaBinExists: false,
+        javacBinExists: false,
+        javaBinPath: null,
+        javacBinPath: null,
+        javaVersion: null,
+      };
+  const jdkSmoke =
+    javaHome && javaInfo.javaBinPath && javaInfo.javacBinPath
+      ? runJdkFunctionalSmokeTest(javaInfo.javaBinPath, javaInfo.javacBinPath)
+      : null;
+
   const hopperInfo = hopperPath
     ? inspectHopper(hopperPath)
-    : { exists: false, detectedPath: null };
+    : { exists: false, detectedPath: null, isStub: false, stubReason: null };
   const hopperExactExists = Boolean(
     hopperPath &&
       hopperInfo.exists &&
@@ -37,6 +59,7 @@ function scanServerProcessEnv() {
   );
 
   return evaluateRuntimeEnvScan({
+    hostname: os.hostname(),
     platform: process.platform,
     arch: process.arch,
     hostOsId: mapNodePlatformToHostOsId(process.platform, process.arch),
@@ -69,11 +92,18 @@ function scanServerProcessEnv() {
       ghidraHeadlessExists: ghidraInfo.headlessExists,
       ghidraDecompilerExists: ghidraInfo.decompilerExists,
       ghidraVersion: ghidraInfo.version,
+      ghidraIsStub: ghidraInfo.isStub,
+      ghidraObserved: ghidraInfo.stubReason || undefined,
       javaBinExists: javaInfo.javaBinExists,
       javacBinExists: javaInfo.javacBinExists,
       javaVersion: javaInfo.javaVersion,
+      jdkFunctionalPassed: jdkSmoke ? jdkSmoke.passed : null,
+      jdkIsStub: jdkSmoke ? jdkSmoke.isStub : false,
+      jdkObserved: jdkSmoke ? jdkSmoke.observedOutput : undefined,
       hopperExists: hopperExactExists,
       hopperDetectedPath: hopperExactExists ? hopperInfo.detectedPath : null,
+      hopperIsStub: hopperInfo.isStub,
+      hopperObserved: hopperInfo.stubReason || undefined,
     },
   });
 }
@@ -86,76 +116,57 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const action = typeof body?.action === 'string' ? body.action.trim() : 'hydrate_process_env';
+    const action = typeof body?.action === 'string' ? body.action.trim() : 'strip_java_conflicts';
 
-    if (action !== 'hydrate_process_env' && action !== 'strip_java_conflicts') {
+    if (
+      action !== 'strip_java_conflicts' &&
+      action !== 'sync_saved_env' &&
+      action !== 'hydrate_process_env'
+    ) {
       return NextResponse.json({ error: 'Unsupported runtime-env action.' }, { status: 400 });
     }
 
-    if (action === 'strip_java_conflicts' || action === 'hydrate_process_env') {
+    if (
+      action === 'strip_java_conflicts' ||
+      action === 'sync_saved_env' ||
+      action === 'hydrate_process_env'
+    ) {
       delete process.env._JAVA_OPTIONS;
       delete process.env.JAVA_TOOL_OPTIONS;
     }
 
-    if (action === 'hydrate_process_env') {
-      const managed = ensureManagedHostToolchain();
+    // Only load real, user-saved non-stub paths if the user explicitly saved them earlier;
+    // NEVER synthesize fake toolchains or write `.rea-runtime`.
+    if (action === 'sync_saved_env' || action === 'hydrate_process_env') {
       const persisted = loadManagedWorkbenchEnv();
-
-      const nextGhidra =
-        persisted.ghidraPath ||
-        sanitizePathInput(process.env.GHIDRA_INSTALL_DIR) ||
-        managed.ghidraPath;
-      const nextJava =
-        persisted.javaHome || sanitizePathInput(process.env.JAVA_HOME) || managed.javaHome;
-      const nextHopper =
-        process.platform === 'win32'
-          ? ''
-          : persisted.hopperPath ||
-            sanitizePathInput(process.env.HOPPER_PATH) ||
-            managed.hopperPath;
-
-      const gInfo = inspectGhidraDirectory(nextGhidra);
-      const jInfo = inspectJavaHome(nextJava);
-      const hInfo = nextHopper ? inspectHopper(nextHopper) : { exists: false, detectedPath: null };
-
-      persistManagedWorkbenchEnv({
-        ghidraPath:
-          gInfo.exists && gInfo.headlessExists && gInfo.decompilerExists
-            ? nextGhidra
-            : managed.ghidraPath,
-        javaHome: jInfo.javaBinExists && jInfo.javacBinExists ? nextJava : managed.javaHome,
-        hopperPath:
-          process.platform === 'win32'
-            ? ''
-            : hInfo.exists && hInfo.detectedPath
-            ? hInfo.detectedPath
-            : managed.hopperPath,
-        ghidraHeadlessMaxMem:
-          persisted.ghidraHeadlessMaxMem ||
-          sanitizePathInput(process.env.GHIDRA_HEADLESS_MAXMEM) ||
-          '2G',
-        reaStartupTimeoutMs:
-          persisted.reaStartupTimeoutMs ||
-          sanitizePathInput(process.env.REA_GHIDRA_STARTUP_TIMEOUT_MS) ||
-          '330000',
-        reaDecompileTimeoutSec:
-          persisted.reaDecompileTimeoutSec ||
-          sanitizePathInput(process.env.REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS) ||
-          '60',
-        reaAnalysisProvider:
-          persisted.reaAnalysisProvider ||
-          sanitizePathInput(process.env.REA_ANALYSIS_PROVIDER) ||
-          'auto',
-        reaLogLevel:
-          persisted.reaLogLevel || sanitizePathInput(process.env.REA_LOG_LEVEL) || 'info',
-      });
+      if (persisted.ghidraPath) {
+        const gInfo = inspectGhidraDirectory(persisted.ghidraPath);
+        if (gInfo.exists && gInfo.headlessExists && gInfo.decompilerExists && !gInfo.isStub) {
+          process.env.GHIDRA_INSTALL_DIR = persisted.ghidraPath;
+        }
+      }
+      if (persisted.javaHome) {
+        const jInfo = inspectJavaHome(persisted.javaHome);
+        if (jInfo.javaBinPath && jInfo.javacBinPath) {
+          const smoke = runJdkFunctionalSmokeTest(jInfo.javaBinPath, jInfo.javacBinPath);
+          if (smoke.passed && !smoke.isStub) {
+            process.env.JAVA_HOME = persisted.javaHome;
+          }
+        }
+      }
+      if (persisted.hopperPath && process.platform !== 'win32') {
+        const hInfo = inspectHopper(persisted.hopperPath);
+        if (hInfo.exists && !hInfo.isStub && hInfo.detectedPath) {
+          process.env.HOPPER_PATH = hInfo.detectedPath;
+        }
+      }
     }
 
     const report = scanServerProcessEnv();
     return NextResponse.json(report, { status: 200 });
   } catch {
     return NextResponse.json(
-      { error: 'Unable to validate or synchronize server process.env.' },
+      { error: 'Unable to validate server process.env.' },
       { status: 400 }
     );
   }

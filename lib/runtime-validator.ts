@@ -1,5 +1,6 @@
 import { validateNodeVersion } from './rea-engine';
 import type { HostOsId } from './rea-catalog';
+import { mapAttestationToLegacyStatus, type AttestationState } from './readiness-engine';
 
 export type RuntimeEnvTier = 'mandatory' | 'recommended' | 'security';
 export type RuntimeEnvStatus = 'valid' | 'warning' | 'missing' | 'unsupported';
@@ -10,6 +11,9 @@ export interface RuntimeEnvCheckItem {
   label: string;
   tier: RuntimeEnvTier;
   status: RuntimeEnvStatus;
+  attestationState: AttestationState;
+  probeType: string;
+  observedOutput: string;
   source: RuntimeEnvSource;
   presentInProcessEnv: boolean;
   displayValue: string;
@@ -19,6 +23,7 @@ export interface RuntimeEnvCheckItem {
 }
 
 export interface RuntimeEnvScanInput {
+  hostname?: string;
   platform: string;
   arch: string;
   hostOsId: HostOsId;
@@ -42,16 +47,27 @@ export interface RuntimeEnvScanInput {
     ghidraHeadlessExists: boolean;
     ghidraDecompilerExists: boolean;
     ghidraVersion: string | null;
+    ghidraIsStub?: boolean;
+    ghidraObserved?: string;
     javaBinExists: boolean;
     javacBinExists: boolean;
     javaVersion: string | null;
+    jdkFunctionalPassed?: boolean | null;
+    jdkIsStub?: boolean;
+    jdkObserved?: string;
     hopperExists: boolean;
     hopperDetectedPath: string | null;
+    hopperIsStub?: boolean;
+    hopperObserved?: string;
+    geminiLiveVerified?: boolean | null;
+    geminiObserved?: string;
   };
 }
 
 export interface RuntimeValidationReport {
   timestamp: string;
+  measuredHost: string;
+  readOnlyProbe: boolean;
   platform: string;
   arch: string;
   hostOsId: HostOsId;
@@ -70,6 +86,14 @@ export interface RuntimeValidationReport {
 const VALID_PROVIDERS = new Set(['auto', 'ghidra', 'hopper', 'static']);
 const VALID_LOG_LEVELS = new Set(['debug', 'info', 'warn', 'error']);
 
+function attestationToRuntimeStatus(state: AttestationState): RuntimeEnvStatus {
+  const legacy = mapAttestationToLegacyStatus(state);
+  if (legacy === 'ready') return 'valid';
+  if (legacy === 'warning') return 'warning';
+  if (legacy === 'unsupported') return 'unsupported';
+  return 'missing';
+}
+
 export function evaluateRuntimeEnvScan(
   input: RuntimeEnvScanInput,
   timestampIso: string = new Date().toISOString()
@@ -78,6 +102,7 @@ export function evaluateRuntimeEnvScan(
   const nodeGate = validateNodeVersion(input.nodeVersion);
   const env = input.processEnv;
   const disk = input.diskChecks;
+  const measuredHost = `${input.hostname || 'host'} (${input.platform}/${input.arch})`;
 
   const entries: RuntimeEnvCheckItem[] = [];
 
@@ -87,50 +112,109 @@ export function evaluateRuntimeEnvScan(
     Boolean(ghidraVal) &&
     disk.ghidraDirExists &&
     disk.ghidraHeadlessExists &&
-    disk.ghidraDecompilerExists;
+    disk.ghidraDecompilerExists &&
+    !disk.ghidraIsStub;
+
+  const ghidraState: AttestationState = disk.ghidraIsStub
+    ? 'failed'
+    : ghidraDiskOk
+    ? 'found'
+    : ghidraVal
+    ? 'failed'
+    : 'missing';
+
   entries.push({
     key: 'GHIDRA_INSTALL_DIR',
     label: 'Ghidra 12.2+ Headless Directory',
     tier: 'mandatory',
-    status: ghidraDiskOk ? 'valid' : ghidraVal ? 'warning' : 'missing',
+    status: ghidraDiskOk ? 'valid' : ghidraVal ? 'missing' : 'missing',
+    attestationState: ghidraState,
+    probeType: disk.ghidraIsStub ? 'ghidra_native_binary_signature' : 'read_only_tree_stat',
+    observedOutput:
+      disk.ghidraObserved ||
+      (ghidraDiskOk
+        ? `Found Ghidra ${disk.ghidraVersion || '12.2+'} with analyzeHeadless and native decompiler.`
+        : ghidraVal
+        ? `Path "${ghidraVal}" is missing analyzeHeadless or native decompiler binary.`
+        : 'GHIDRA_INSTALL_DIR is unset in process.env.'),
     source: ghidraVal ? 'process.env' : 'unset',
     presentInProcessEnv: Boolean(ghidraVal),
     displayValue: ghidraVal || 'Not set in process.env',
     diskVerified: Boolean(ghidraVal) ? ghidraDiskOk : false,
-    detail: ghidraDiskOk
-      ? `Verified Ghidra ${disk.ghidraVersion || '12.2+'} with analyzeHeadless and native decompiler binary.`
+    detail: disk.ghidraIsStub
+      ? `Rejected non-native echo stub at ${ghidraVal}.`
+      : ghidraDiskOk
+      ? `Found Ghidra ${disk.ghidraVersion || '12.2+'} with analyzeHeadless and native decompiler binary.`
       : ghidraVal
-      ? 'Path is set in process.env but missing Ghidra 12.2+ analyzeHeadless or native decompiler binary.'
+      ? 'Path is set in process.env but missing Ghidra 12.2+ analyzeHeadless or host-matched native decompiler binary.'
       : 'Mandatory for headless PE/ELF/Mach-O decompilation. Not currently present in process.env.',
-    fixHint: 'Export GHIDRA_INSTALL_DIR to a verified Ghidra 12.2+ PUBLIC directory or click Sync Managed Paths.',
+    fixHint: 'Install official Ghidra 12.2+ PUBLIC and export GHIDRA_INSTALL_DIR to its installation root.',
   });
 
   // 2. Mandatory: JAVA_HOME
   const javaVal = (env.JAVA_HOME || '').trim();
-  const javaDiskOk = Boolean(javaVal) && disk.javaBinExists && disk.javacBinExists;
+  const jdkTested = typeof disk.jdkFunctionalPassed === 'boolean';
+  const javaVerified =
+    Boolean(javaVal) &&
+    disk.javaBinExists &&
+    disk.javacBinExists &&
+    !disk.jdkIsStub &&
+    (!jdkTested || disk.jdkFunctionalPassed === true);
+
+  const javaState: AttestationState = disk.jdkIsStub
+    ? 'failed'
+    : jdkTested
+    ? disk.jdkFunctionalPassed
+      ? 'functionally_verified'
+      : 'failed'
+    : Boolean(javaVal) && disk.javaBinExists && disk.javacBinExists
+    ? 'found'
+    : javaVal
+    ? 'failed'
+    : 'missing';
+
   entries.push({
     key: 'JAVA_HOME',
     label: '64-bit Full JDK 25+ Home',
     tier: 'mandatory',
-    status: javaDiskOk ? 'valid' : javaVal ? 'warning' : 'missing',
+    status: javaVerified ? 'valid' : 'missing',
+    attestationState: javaState,
+    probeType: jdkTested ? 'javac_bytecode_compile_and_run' : 'read_only_binary_stat',
+    observedOutput:
+      disk.jdkObserved ||
+      (javaVerified
+        ? `Verified JDK (${disk.javaVersion || 'java + javac'}).`
+        : javaVal
+        ? `JAVA_HOME="${javaVal}" missing functional java/javac binaries.`
+        : 'JAVA_HOME is unset in process.env.'),
     source: javaVal ? 'process.env' : 'unset',
     presentInProcessEnv: Boolean(javaVal),
     displayValue: javaVal || 'Not set in process.env',
-    diskVerified: Boolean(javaVal) ? javaDiskOk : false,
-    detail: javaDiskOk
-      ? `Verified 64-bit Full JDK (java + javac present${disk.javaVersion ? `, ${disk.javaVersion}` : ''}).`
+    diskVerified: Boolean(javaVal) ? javaVerified : false,
+    detail: disk.jdkIsStub
+      ? `Rejected echo stub: ${disk.jdkObserved || 'javac did not compile real JVM bytecode'}.`
+      : javaState === 'functionally_verified'
+      ? `Functionally verified 64-bit Full JDK (compiled 0xCAFEBABE .class and ran successfully${
+          disk.javaVersion ? `, ${disk.javaVersion}` : ''
+        }).`
+      : javaState === 'found'
+      ? `Found java + javac binaries (${disk.javaVersion || 'version unverified'}); compile smoke test pending.`
       : javaVal
-      ? 'JAVA_HOME is set in process.env, but java or javac executable was not found inside bin/.'
+      ? 'JAVA_HOME is set in process.env, but a working java/javac JDK toolchain was not verified.'
       : 'Mandatory for launching Ghidra 12.2+ headless JVM. Not currently present in process.env.',
-    fixHint: 'Export JAVA_HOME pointing to a 64-bit Full JDK 25+ installation or click Sync Managed Paths.',
+    fixHint: 'Install a real 64-bit Full JDK 25+ and export JAVA_HOME to its root directory.',
   });
 
   // 3. Mandatory: Node.js Runtime Gate
+  const nodeState: AttestationState = nodeGate.valid ? 'functionally_verified' : 'failed';
   entries.push({
     key: 'NODE_RUNTIME',
     label: 'Node.js LTS Semver Gate',
     tier: 'mandatory',
     status: nodeGate.valid ? 'valid' : 'missing',
+    attestationState: nodeState,
+    probeType: 'node_semver_runtime_gate',
+    observedOutput: `process.version=v${input.nodeVersion} (${nodeGate.valid ? 'admitted' : 'rejected'})`,
     source: 'process.env',
     presentInProcessEnv: true,
     displayValue: `v${input.nodeVersion} (${input.platform}/${input.arch})`,
@@ -139,22 +223,49 @@ export function evaluateRuntimeEnvScan(
     fixHint: 'Use Node.js 22.23.4+, 24.22.1+, or 26.12.1+ LTS.',
   });
 
-  // 4. Security / AI Key presence (never exposes secret value)
+  // 4. Security / AI Key presence (never exposes secret value; never claims verified before live ping)
+  const geminiState: AttestationState = !env.GEMINI_API_KEY_PRESENT
+    ? 'missing'
+    : disk.geminiLiveVerified === true
+    ? 'functionally_verified'
+    : disk.geminiLiveVerified === false
+    ? 'failed'
+    : 'configured';
+
   entries.push({
     key: 'GEMINI_API_KEY',
     label: 'Server-Side AI Diagnostics Key',
     tier: 'security',
-    status: env.GEMINI_API_KEY_PRESENT ? 'valid' : 'warning',
+    status: attestationToRuntimeStatus(geminiState),
+    attestationState: geminiState,
+    probeType:
+      typeof disk.geminiLiveVerified === 'boolean'
+        ? 'gemini_live_models_ping'
+        : 'read_only_env_presence',
+    observedOutput:
+      disk.geminiObserved ||
+      (env.GEMINI_API_KEY_PRESENT
+        ? 'Configured in server process.env (not yet verified against live Gemini API).'
+        : 'GEMINI_API_KEY is unset (offline/local workflows only).'),
     source: env.GEMINI_API_KEY_PRESENT ? 'process.env' : 'unset',
     presentInProcessEnv: env.GEMINI_API_KEY_PRESENT,
     displayValue: env.GEMINI_API_KEY_PRESENT
-      ? 'Configured (masked server secret)'
+      ? geminiState === 'functionally_verified'
+        ? 'Verified live (masked server secret)'
+        : geminiState === 'failed'
+        ? 'Rejected by provider (masked server secret)'
+        : 'Configured — unverified (masked server secret)'
       : 'Not set (offline-only mode)',
     diskVerified: null,
-    detail: env.GEMINI_API_KEY_PRESENT
-      ? 'Present in server process.env; value is masked and never transmitted to the browser.'
-      : 'Optional for air-gapped local MCP usage; required for server-side cloud AI Doctor & Search Grounding.',
-    fixHint: 'Provision GEMINI_API_KEY in server environment secrets (never prefix with NEXT_PUBLIC_).',
+    detail:
+      geminiState === 'functionally_verified'
+        ? 'Server-side secret verified against Gemini API; key never leaves server.'
+        : geminiState === 'failed'
+        ? 'Server-side GEMINI_API_KEY was rejected during live provider check.'
+        : env.GEMINI_API_KEY_PRESENT
+        ? 'Present in server process.env (masked), but unverified until Live-Test Gemini Key succeeds.'
+        : 'Optional for air-gapped local MCP usage; required for server-side cloud AI Doctor & Search Grounding.',
+    fixHint: 'Provision a valid GEMINI_API_KEY in server secrets and run Live-Test in AI Readiness.',
   });
 
   // 5. Recommended: HOPPER_PATH (POSIX only)
@@ -165,6 +276,9 @@ export function evaluateRuntimeEnvScan(
       label: 'Hopper Disassembler Launcher',
       tier: 'recommended',
       status: 'unsupported',
+      attestationState: 'not_applicable',
+      probeType: 'os_eligibility_gate',
+      observedOutput: 'Hopper Disassembler is not available on Windows 11.',
       source: 'unset',
       presentInProcessEnv: false,
       displayValue: 'N/A on Windows 11',
@@ -173,22 +287,40 @@ export function evaluateRuntimeEnvScan(
       fixHint: 'Use Ghidra 12.2+ or static JS/Electron analysis on Windows 11.',
     });
   } else {
-    const hopperDiskOk = Boolean(hopperVal) && disk.hopperExists;
+    const hopperDiskOk = Boolean(hopperVal) && disk.hopperExists && !disk.hopperIsStub;
+    const hopperState: AttestationState = disk.hopperIsStub
+      ? 'failed'
+      : hopperDiskOk
+      ? 'found'
+      : hopperVal
+      ? 'failed'
+      : 'missing';
     entries.push({
       key: 'HOPPER_PATH',
       label: 'Hopper Disassembler Launcher',
       tier: 'recommended',
-      status: hopperDiskOk ? 'valid' : hopperVal ? 'warning' : 'missing',
+      status: hopperDiskOk ? 'valid' : 'missing',
+      attestationState: hopperState,
+      probeType: disk.hopperIsStub ? 'hopper_native_binary_signature' : 'read_only_binary_stat',
+      observedOutput:
+        disk.hopperObserved ||
+        (hopperDiskOk
+          ? `Found Hopper binary at ${disk.hopperDetectedPath || hopperVal}.`
+          : hopperVal
+          ? `HOPPER_PATH="${hopperVal}" not found on disk.`
+          : 'HOPPER_PATH is unset in process.env.'),
       source: hopperVal ? 'process.env' : 'unset',
       presentInProcessEnv: Boolean(hopperVal),
       displayValue: hopperVal || 'Not set in process.env',
       diskVerified: Boolean(hopperVal) ? hopperDiskOk : false,
-      detail: hopperDiskOk
-        ? `Verified Hopper executable on disk (${disk.hopperDetectedPath || hopperVal}).`
+      detail: disk.hopperIsStub
+        ? `Rejected non-native echo stub at ${hopperVal}.`
+        : hopperDiskOk
+        ? `Found native Hopper executable on disk (${disk.hopperDetectedPath || hopperVal}).`
         : hopperVal
-        ? 'HOPPER_PATH is set in process.env, but executable was not found at the specified location.'
+        ? 'HOPPER_PATH is set in process.env, but a valid native executable was not found at that location.'
         : 'Optional native disassembler path not set in process.env.',
-      fixHint: 'Set HOPPER_PATH to your Hopper binary or click Sync Managed Paths.',
+      fixHint: 'Install Hopper Disassembler on an eligible macOS/Linux x86_64 host and set HOPPER_PATH.',
     });
   }
 
@@ -200,6 +332,9 @@ export function evaluateRuntimeEnvScan(
     label: 'Headless JVM Heap Cap',
     tier: 'recommended',
     status: maxMemValid ? 'valid' : 'warning',
+    attestationState: !maxMemValid ? 'failed' : maxMemVal ? 'functionally_verified' : 'configured',
+    probeType: 'syntax_validation',
+    observedOutput: maxMemValid ? `Valid heap spec (${maxMemVal || '2G'})` : `Invalid heap spec "${maxMemVal}"`,
     source: maxMemVal ? 'process.env' : 'default',
     presentInProcessEnv: Boolean(maxMemVal),
     displayValue: maxMemVal || '2G (default)',
@@ -220,6 +355,9 @@ export function evaluateRuntimeEnvScan(
     label: 'Ghidra Startup Timeout (ms)',
     tier: 'recommended',
     status: startupValid ? 'valid' : 'warning',
+    attestationState: !startupValid ? 'failed' : startupVal ? 'functionally_verified' : 'configured',
+    probeType: 'bounds_validation',
+    observedOutput: startupValid ? `${startupVal || '330000'} ms within bounds` : `Out of bounds: "${startupVal}"`,
     source: startupVal ? 'process.env' : 'default',
     presentInProcessEnv: Boolean(startupVal),
     displayValue: startupVal || '330000 (default)',
@@ -240,6 +378,9 @@ export function evaluateRuntimeEnvScan(
     label: 'Per-Function Decompile Cap (s)',
     tier: 'recommended',
     status: decompileValid ? 'valid' : 'warning',
+    attestationState: !decompileValid ? 'failed' : decompileVal ? 'functionally_verified' : 'configured',
+    probeType: 'bounds_validation',
+    observedOutput: decompileValid ? `${decompileVal || '60'} s within bounds` : `Out of bounds: "${decompileVal}"`,
     source: decompileVal ? 'process.env' : 'default',
     presentInProcessEnv: Boolean(decompileVal),
     displayValue: decompileVal || '60 (default)',
@@ -258,6 +399,9 @@ export function evaluateRuntimeEnvScan(
     label: 'Analysis Engine Routing',
     tier: 'recommended',
     status: providerValid ? 'valid' : 'warning',
+    attestationState: !providerValid ? 'failed' : providerVal ? 'functionally_verified' : 'configured',
+    probeType: 'enum_validation',
+    observedOutput: providerValid ? `Provider routing="${providerVal || 'auto'}"` : `Unrecognized provider "${providerVal}"`,
     source: providerVal ? 'process.env' : 'default',
     presentInProcessEnv: Boolean(providerVal),
     displayValue: providerVal || 'auto (default)',
@@ -276,6 +420,9 @@ export function evaluateRuntimeEnvScan(
     label: 'Diagnostic Log Verbosity',
     tier: 'recommended',
     status: logLevelValid ? 'valid' : 'warning',
+    attestationState: !logLevelValid ? 'failed' : logLevelVal ? 'functionally_verified' : 'configured',
+    probeType: 'enum_validation',
+    observedOutput: logLevelValid ? `Log level="${logLevelVal || 'info'}"` : `Unrecognized log level "${logLevelVal}"`,
     source: logLevelVal ? 'process.env' : 'default',
     presentInProcessEnv: Boolean(logLevelVal),
     displayValue: logLevelVal || 'info (default)',
@@ -304,8 +451,9 @@ export function evaluateRuntimeEnvScan(
 
   let scoreSum = 0;
   for (const item of applicable) {
-    if (item.status === 'valid') scoreSum += 1;
-    else if (item.status === 'warning') scoreSum += 0.5;
+    if (item.attestationState === 'functionally_verified') scoreSum += 1;
+    else if (item.attestationState === 'found') scoreSum += 0.65;
+    else if (item.attestationState === 'configured') scoreSum += 0.45;
   }
   const conflictPenalty = ambientConflicts.length > 0 ? 5 : 0;
   const readinessPercent =
@@ -322,6 +470,8 @@ export function evaluateRuntimeEnvScan(
 
   return {
     timestamp: timestampIso,
+    measuredHost,
+    readOnlyProbe: true,
     platform: input.platform,
     arch: input.arch,
     hostOsId: input.hostOsId,

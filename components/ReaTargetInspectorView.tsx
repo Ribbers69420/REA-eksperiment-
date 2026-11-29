@@ -22,6 +22,7 @@ import {
   type JsAnalysisEvidenceResult,
   type RlEnvironmentBuilderInput,
 } from '@/lib/rea-static-analyzer';
+import { computeFileSha256AndHeader } from '@/lib/sha256';
 import { CodeArtifactBox } from './CodeArtifactBox';
 
 type InspectorSubTab = 'js_electron' | 'binary_magic' | 'rl_agentenv';
@@ -50,12 +51,19 @@ export function ReaTargetInspectorView({ onToast }: ReaTargetInspectorViewProps)
 
   // Binary magic header inspector state
   const [activeBinaryId, setActiveBinaryId] = useState<string>(BINARY_SPECIMENS[0].id);
+  const [activeFileForCrossCheck, setActiveFileForCrossCheck] = useState<Blob | null>(null);
   const [binaryResult, setBinaryResult] = useState<BinaryHeaderInspectionResult>(() =>
     inspectBinaryHeaderBytes({
       fileName: BINARY_SPECIMENS[0].fileName,
       bytes: hexStringToBytes(BINARY_SPECIMENS[0].hexBytes),
     })
   );
+  const [serverCrossCheck, setServerCrossCheck] = useState<{
+    checking: boolean;
+    serverSha256: string | null;
+    matchesBrowser: boolean | null;
+    error: string | null;
+  }>({ checking: false, serverSha256: null, matchesBrowser: null, error: null });
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   // RL AgentEnv builder state
@@ -110,6 +118,8 @@ export function ReaTargetInspectorView({ onToast }: ReaTargetInspectorViewProps)
     const spec = BINARY_SPECIMENS.find((b) => b.id === specId);
     if (!spec) return;
     setUploadError(null);
+    setServerCrossCheck({ checking: false, serverSha256: null, matchesBrowser: null, error: null });
+    setActiveFileForCrossCheck(null);
     setActiveBinaryId(spec.id);
     setBinaryResult(
       inspectBinaryHeaderBytes({
@@ -121,20 +131,80 @@ export function ReaTargetInspectorView({ onToast }: ReaTargetInspectorViewProps)
 
   const handleLocalFileInspect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     setUploadError(null);
+    setServerCrossCheck({ checking: false, serverSha256: null, matchesBrowser: null, error: null });
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      // Read strictly the first 64 KB header slice in memory — never executed, never uploaded
-      const slice = file.slice(0, 65536);
-      const buffer = await slice.arrayBuffer();
-      const bytes = new Uint8Array(buffer);
+      // Stream ALL bytes in 1 MiB chunks for true FIPS 180-4 SHA-256 while retaining only the leading 64 KB for header classification
+      const { sha256, headerBytes, originalFileSizeBytes } = await computeFileSha256AndHeader(
+        file,
+        65_536
+      );
       setActiveBinaryId('custom_file');
-      setBinaryResult(inspectBinaryHeaderBytes({ fileName: file.name, bytes }));
-      onToast(`Inspected local file header (${file.name}) safely in browser memory.`);
+      setActiveFileForCrossCheck(file.size <= 10 * 1024 * 1024 ? file : null);
+      setBinaryResult(
+        inspectBinaryHeaderBytes({
+          fileName: file.name,
+          bytes: headerBytes,
+          originalFileSizeBytes,
+          fullFileSha256: sha256,
+        })
+      );
+      onToast(
+        `Hashed all ${originalFileSizeBytes.toLocaleString()} bytes (SHA-256) and inspected ${headerBytes.byteLength.toLocaleString()} header bytes locally.`
+      );
     } catch {
-      setUploadError('Could not read selected file header.');
+      setUploadError('Could not hash or read selected file.');
     } finally {
       e.target.value = '';
+    }
+  };
+
+  const handleServerCrossVerify = async () => {
+    setServerCrossCheck({ checking: true, serverSha256: null, matchesBrowser: null, error: null });
+    try {
+      let bodyPayload: BodyInit;
+      if (activeFileForCrossCheck) {
+        bodyPayload = await activeFileForCrossCheck.arrayBuffer();
+      } else {
+        const spec = BINARY_SPECIMENS.find((b) => b.id === activeBinaryId);
+        if (!spec) {
+          throw new Error('File exceeds 10 MiB server cross-check limit; verify with local sha256sum.');
+        }
+        const bytes = hexStringToBytes(spec.hexBytes);
+        bodyPayload = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+      }
+      const res = await fetch('/api/inspect-hash', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'x-file-name': binaryResult.fileName,
+        },
+        body: bodyPayload,
+      });
+      const data = (await res.json()) as { serverSha256?: string; error?: string };
+      if (!res.ok || !data.serverSha256) {
+        throw new Error(data.error || 'Server SHA-256 verification failed.');
+      }
+      const matches = data.serverSha256 === binaryResult.sha256;
+      setServerCrossCheck({
+        checking: false,
+        serverSha256: data.serverSha256,
+        matchesBrowser: matches,
+        error: null,
+      });
+      onToast(
+        matches
+          ? 'Browser SHA-256 matches Node.js crypto.createHash("sha256") bit-for-bit.'
+          : 'SHA-256 mismatch detected between browser and server!'
+      );
+    } catch (err) {
+      setServerCrossCheck({
+        checking: false,
+        serverSha256: null,
+        matchesBrowser: null,
+        error: err instanceof Error ? err.message : 'Cross-verification failed.',
+      });
     }
   };
 
@@ -449,7 +519,7 @@ export function ReaTargetInspectorView({ onToast }: ReaTargetInspectorViewProps)
                 Inspect Local File or Built-In Specimen
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Reads only the leading 64 KB header locally in browser memory — files are never executed or uploaded.
+                Streams all file bytes locally in 1 MiB chunks for true FIPS 180-4 full-file SHA-256 while retaining only the leading 64 KB for header magic classification — files are never executed.
               </p>
             </div>
 
@@ -507,17 +577,96 @@ export function ReaTargetInspectorView({ onToast }: ReaTargetInspectorViewProps)
           <section className="xl:col-span-7 min-w-0 space-y-4">
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800/80">
-                <div>
+                <div className="min-w-0">
                   <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     {binaryResult.formatLabel}
                   </h2>
-                  <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
-                    {binaryResult.fileName} · {binaryResult.byteLength.toLocaleString()} bytes · {binaryResult.evidence_id}
+                  <p className="text-xs font-mono text-slate-500 dark:text-slate-400 break-all">
+                    {binaryResult.fileName} · {binaryResult.evidence_id}
                   </p>
                 </div>
-                <span className="text-xs font-mono text-blue-700 dark:text-blue-400">
-                  {binaryResult.operation}
-                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  {binaryResult.isPartialWindowInspected && (
+                    <span className="px-2 py-0.5 text-[11px] font-medium rounded border bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+                      Partial Header Window (64 KB) · Full-File SHA-256
+                    </span>
+                  )}
+                  <span className="text-xs font-mono text-blue-700 dark:text-blue-400">
+                    {binaryResult.operation}
+                  </span>
+                </div>
+              </div>
+
+              {/* Cryptographic Identity & Byte Accounting */}
+              <div className="p-3.5 rounded-md bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-2.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                    Cryptographic File Identity (FIPS 180-4 SHA-256)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleServerCrossVerify()}
+                    disabled={serverCrossCheck.checking}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 disabled:opacity-50 rounded transition-colors"
+                  >
+                    {serverCrossCheck.checking ? 'Verifying on Server...' : 'Cross-Verify SHA-256 on Server'}
+                  </button>
+                </div>
+
+                <div className="space-y-1 font-mono text-[11px]">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                    <span className="text-slate-500 dark:text-slate-400">Full-File SHA-256 ({binaryResult.sha256Scope}):</span>
+                    <span className="text-slate-900 dark:text-slate-100 break-all">{binaryResult.sha256}</span>
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                    <span className="text-slate-500 dark:text-slate-400">Canonical Evidence ID:</span>
+                    <span className="text-slate-900 dark:text-slate-100">{binaryResult.evidence_id}</span>
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                    <span className="text-slate-500 dark:text-slate-400">Legacy Evidence ID (v1 compat):</span>
+                    <span className="text-slate-600 dark:text-slate-400">{binaryResult.legacy_evidence_id_v1}</span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-200/70 dark:border-slate-800 text-[11px]">
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 block">Original File Size</span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                      {binaryResult.originalFileSizeBytes.toLocaleString()} bytes
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 block">Inspected Header Window</span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                      {binaryResult.inspectedBytesCount.toLocaleString()} bytes
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 dark:text-slate-400 block">Header Window Scope</span>
+                    <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                      {binaryResult.isPartialWindowInspected ? 'Partial (Leading 64 KB)' : 'Complete File'}
+                    </span>
+                  </div>
+                </div>
+
+                {serverCrossCheck.error && (
+                  <div role="alert" className="p-2 rounded bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800 text-[11px] text-red-800 dark:text-red-300">
+                    {serverCrossCheck.error}
+                  </div>
+                )}
+
+                {serverCrossCheck.serverSha256 && (
+                  <div
+                    role="status"
+                    className={`p-2 rounded border text-[11px] font-mono ${
+                      serverCrossCheck.matchesBrowser
+                        ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800 text-red-800 dark:text-red-300'
+                    }`}
+                  >
+                    {serverCrossCheck.matchesBrowser ? 'MATCH' : 'MISMATCH'} · Node crypto.createHash(&apos;sha256&apos;): {serverCrossCheck.serverSha256}
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -570,6 +719,44 @@ export function ReaTargetInspectorView({ onToast }: ReaTargetInspectorViewProps)
                 </pre>
               </div>
             </div>
+
+            <CodeArtifactBox
+              filename={`${binaryResult.fileName}-evidence.json`}
+              languageLabel="Standalone Verifiable Evidence JSON (sha256sum compatible)"
+              code={JSON.stringify(
+                {
+                  schema: 'rea.binary_identity_evidence.v2',
+                  fileName: binaryResult.fileName,
+                  evidence_id: binaryResult.evidence_id,
+                  legacy_evidence_id_v1: binaryResult.legacy_evidence_id_v1,
+                  sha256: binaryResult.sha256,
+                  sha256Scope: binaryResult.sha256Scope,
+                  originalFileSizeBytes: binaryResult.originalFileSizeBytes,
+                  inspectedBytesCount: binaryResult.inspectedBytesCount,
+                  isPartialWindowInspected: binaryResult.isPartialWindowInspected,
+                  formatId: binaryResult.formatId,
+                  formatLabel: binaryResult.formatLabel,
+                  architecture: binaryResult.architecture,
+                  endianness: binaryResult.endianness,
+                  magicHex: binaryResult.magicHex,
+                  operation: binaryResult.operation,
+                  recommendedProvider: binaryResult.recommendedProvider,
+                  recommendedMcpTool: binaryResult.recommendedMcpTool,
+                  details: binaryResult.details,
+                  ...(serverCrossCheck.serverSha256
+                    ? {
+                        serverCrossVerification: {
+                          serverSha256: serverCrossCheck.serverSha256,
+                          matchesBrowser: serverCrossCheck.matchesBrowser,
+                        },
+                      }
+                    : {}),
+                },
+                null,
+                2
+              )}
+              maxHeightClass="max-h-[260px]"
+            />
 
             <CodeArtifactBox
               filename="inspect-target.sh"

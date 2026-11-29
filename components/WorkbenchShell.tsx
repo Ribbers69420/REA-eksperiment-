@@ -30,13 +30,9 @@ import type { SelfHealReport } from '@/lib/self-heal-engine';
 import {
   resetWin11Checklist,
   toggleWin11ChecklistStep,
-  updateWin11BuilderState,
   useWin11Checklist,
 } from '@/lib/win11-local-store';
 import {
-  getRawWorkbenchEnvConfigInput,
-  getWorkbenchEnvConfigSnapshot,
-  saveWorkbenchEnvConfig,
   useWorkbenchEnvConfig,
 } from '@/lib/workbench-env-store';
 import {
@@ -167,7 +163,7 @@ export function WorkbenchShell() {
   const [cachedSelfHealReport, setCachedSelfHealReport] = useState<SelfHealReport | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [autoMaintainEnabled, setAutoMaintainEnabled] = useState(true);
+  const [autoMaintainEnabled, setAutoMaintainEnabled] = useState(false);
   const [maintenanceState, setMaintenanceState] = useState<{
     running: boolean;
     cycleCount: number;
@@ -200,6 +196,10 @@ export function WorkbenchShell() {
     }, 3200);
   }, []);
 
+  /**
+   * Strictly read-only diagnostic cycle on boot and periodic monitoring.
+   * Never creates `.rea-runtime`, never writes echo scripts, and never installs packages automatically.
+   */
   const runAutonomousMaintenanceCycle = useCallback(
     async (trigger: 'boot' | 'interval' | 'visibility' | 'runtime_error' | 'manual') => {
       if (maintenanceInFlightRef.current) return;
@@ -208,14 +208,9 @@ export function WorkbenchShell() {
       const started = performance.now();
 
       try {
-        const rawEnv = getRawWorkbenchEnvConfigInput();
         const res = await fetch('/api/self-heal', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'auto_heal_all',
-            envConfig: rawEnv ?? {},
-          }),
+          method: 'GET',
+          cache: 'no-store',
         });
         if (!res.ok) {
           setMaintenanceState((prev) => ({ ...prev, running: false }));
@@ -230,29 +225,6 @@ export function WorkbenchShell() {
 
         const repairs = data.repairsApplied ?? [];
         const repairsCount = repairs.length;
-        const currentClientEnv = getWorkbenchEnvConfigSnapshot();
-        const norm = data.normalizedEnvConfig;
-        const clientEnvDiffers =
-          rawEnv === null ||
-          currentClientEnv.ghidraPath !== norm.ghidraPath ||
-          currentClientEnv.javaHome !== norm.javaHome ||
-          currentClientEnv.hopperPath !== norm.hopperPath ||
-          currentClientEnv.ghidraHeadlessMaxMem !== norm.ghidraHeadlessMaxMem ||
-          currentClientEnv.reaStartupTimeoutMs !== norm.reaStartupTimeoutMs ||
-          currentClientEnv.reaDecompileTimeoutSec !== norm.reaDecompileTimeoutSec ||
-          currentClientEnv.reaAnalysisProvider !== norm.reaAnalysisProvider ||
-          currentClientEnv.reaLogLevel !== norm.reaLogLevel;
-
-        if (clientEnvDiffers || repairsCount > 0 || data.configCorrections.length > 0) {
-          const saved = saveWorkbenchEnvConfig(norm);
-          updateWin11BuilderState({
-            ...(saved.ghidraPath ? { ghidraDir: saved.ghidraPath } : {}),
-            ...(saved.javaHome ? { javaHome: saved.javaHome } : {}),
-            maxMem: saved.ghidraHeadlessMaxMem,
-            startupTimeout: saved.reaStartupTimeoutMs,
-            decompileTimeout: saved.reaDecompileTimeoutSec,
-          });
-        }
 
         setMaintenanceState((prev) => ({
           running: false,
@@ -270,16 +242,15 @@ export function WorkbenchShell() {
           trigger === 'boot' ||
           trigger === 'manual' ||
           trigger === 'runtime_error' ||
-          repairsCount > 0 ||
           scoreChanged;
 
         if (shouldLog) {
           const triggerLabel: Record<typeof trigger, string> = {
-            boot: 'Autonomous Boot Verification & Self-Heal',
-            interval: 'Real-Time Autonomous Self-Heal Repair',
-            visibility: 'Focus-Restore Autonomous Self-Heal',
-            runtime_error: 'Runtime-Fault Autonomous Recovery',
-            manual: 'Manual Autonomous Maintenance Cycle',
+            boot: 'Read-Only Boot Host Probe & Diagnostic Scan',
+            interval: 'Read-Only Periodic Host Health Scan',
+            visibility: 'Focus-Restore Read-Only Health Scan',
+            runtime_error: 'Runtime-Fault Read-Only Diagnostic Scan',
+            manual: 'Manual Read-Only Health & Readiness Probe',
           };
           appendWorkbenchActivity({
             category: 'self_heal',
@@ -290,13 +261,10 @@ export function WorkbenchShell() {
                 ? 'failed'
                 : 'warning',
             title: triggerLabel[trigger],
-            summary:
-              repairsCount > 0
-                ? `Auto-repaired ${repairsCount} item(s) · Health ${data.healthScore}% · ${data.dependenciesHealthy}/${data.dependenciesTotal} deps verified.`
-                : `Health ${data.healthScore}% · AI Readiness ${data.readinessReport?.overallScore ?? 100}% · ${data.dependenciesHealthy}/${data.dependenciesTotal} packages healthy.`,
+            summary: `Read-only probe · Health ${data.healthScore}% · AI Readiness ${data.readinessReport?.overallScore ?? 0}% · ${data.dependenciesHealthy}/${data.dependenciesTotal} packages installed.`,
             durationMs: Math.round(performance.now() - started),
             hostLabel: data.readinessReport
-              ? `${data.readinessReport.platform}/${data.readinessReport.arch}`
+              ? data.readinessReport.measuredHost
               : undefined,
             score: data.healthScore,
             checks: data.issues.map((issue) => ({
@@ -309,20 +277,13 @@ export function WorkbenchShell() {
                   : 'missing',
               detail: issue.detectedSymptom,
             })),
-            output:
-              repairsCount > 0
-                ? `[AUTO-REPAIRS]\n${repairs.map((r) => `  - ${r}`).join('\n')}\n\n${data.executionLog}`
-                : data.executionLog,
+            output: data.executionLog,
           });
         }
 
-        if (repairsCount > 0) {
+        if (trigger === 'manual') {
           showToast(
-            `Autonomous Guardian auto-repaired ${repairsCount} issue(s) — Health: ${data.healthScore}%.`
-          );
-        } else if (trigger === 'manual') {
-          showToast(
-            `Autonomous Maintenance verified — Health: ${data.healthScore}% (${data.dependenciesHealthy}/${data.dependenciesTotal} deps).`
+            `Read-only probe complete — Health: ${data.healthScore}% · AI Readiness: ${data.readinessReport?.overallScore ?? 0}%.`
           );
         }
       } catch {
@@ -334,7 +295,7 @@ export function WorkbenchShell() {
     [showToast]
   );
 
-  // Run initial autonomous boot check immediately on mount via timer callback (avoids sync setState in effect)
+  // Run initial strictly read-only boot probe on mount
   useEffect(() => {
     const bootTimer = window.setTimeout(() => {
       void runAutonomousMaintenanceCycle('boot');

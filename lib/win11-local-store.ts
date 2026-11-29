@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { DEFAULT_WIN11_BUILDER_STATE, Win11BuilderState } from './win11-workbench';
+import { DEFAULT_WIN11_BUILDER_STATE, type Win11BuilderState } from './win11-workbench';
 
 const CHECKLIST_STORAGE_KEY = 'rea_win11_workbench_checklist_v1';
 const BUILDER_STORAGE_KEY = 'rea_win11_workbench_builder_v1';

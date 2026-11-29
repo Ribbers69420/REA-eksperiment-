@@ -9,7 +9,7 @@ import {
   Minimize2,
   RotateCcw,
 } from 'lucide-react';
-import type { ExternalToolCheck, ReadinessStatus } from '@/lib/readiness-engine';
+import type { AttestationState, ExternalToolCheck, ReadinessStatus } from '@/lib/readiness-engine';
 import {
   CameraPresetId,
   ReadinessSceneController,
@@ -23,6 +23,8 @@ const SHORT_LABELS: Record<ExternalToolCheck['id'], string> = {
   jdk: 'JDK',
   hopper: 'Hopper',
   supervisor: 'Host',
+  mcp_stdio: 'Stdio MCP',
+  gemini_api: 'Gemini API',
   ai_mcp: 'AI/MCP',
 };
 
@@ -31,6 +33,15 @@ const STATUS_DOT_COLOR: Record<ReadinessStatus, string> = {
   warning: 'bg-amber-500',
   missing: 'bg-red-600',
   unsupported: 'bg-slate-400',
+};
+
+const ATTESTATION_DOT_COLOR: Record<AttestationState, string> = {
+  functionally_verified: 'bg-emerald-600',
+  found: 'bg-amber-500',
+  configured: 'bg-blue-500',
+  missing: 'bg-slate-400',
+  failed: 'bg-red-600',
+  not_applicable: 'bg-slate-400',
 };
 
 export function ReadinessTopology3D({
@@ -156,7 +167,7 @@ export function ReadinessTopology3D({
           </div>
           <div className="text-[11px] text-slate-600 dark:text-slate-400">
             {selectedTool
-              ? `Inspecting: ${selectedTool.name} (${selectedTool.status})`
+              ? `Inspecting: ${selectedTool.name} (${selectedTool.attestationState.replace(/_/g, ' ')})`
               : 'Click any satellite node or drag to orbit'}
           </div>
         </div>
@@ -277,7 +288,9 @@ export function ReadinessTopology3D({
                     }`}
                   >
                     <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${STATUS_DOT_COLOR[tool.status]}`}
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        ATTESTATION_DOT_COLOR[tool.attestationState] ?? STATUS_DOT_COLOR[tool.status]
+                      }`}
                     />
                     {SHORT_LABELS[tool.id]}
                   </button>

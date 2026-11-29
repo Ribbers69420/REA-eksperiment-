@@ -77,18 +77,11 @@ export function SelfHealPanel({
     onReadinessUpdatedRef.current = onReadinessUpdated;
   }, [onReportUpdated, onReadinessUpdated]);
 
-  // Fallback standalone scan only when not driven by WorkbenchShell's autonomous guardian
+  // Fallback standalone read-only scan only when not driven by WorkbenchShell
   useEffect(() => {
     if (managedExternally || initialReport) return;
     let cancelled = false;
-    fetch('/api/self-heal', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'scan',
-        envConfig: getRawWorkbenchEnvConfigInput() ?? {},
-      }),
-    })
+    fetch('/api/self-heal', { cache: 'no-store' })
       .then(async (res) => {
         if (!res.ok) throw new Error('Self-heal scan could not complete.');
         return (await res.json()) as SelfHealReport;
@@ -207,11 +200,11 @@ export function SelfHealPanel({
           <div className="flex items-center gap-2">
             <Wrench className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
             <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-              Autonomous Self-Heal Engine &amp; Dependency Auto-Updater
+              Diagnostic Health &amp; Dependency Maintenance
             </h2>
           </div>
           <p className="text-xs text-slate-600 dark:text-slate-400">
-            Continuously monitors environment variables, managed Ghidra/JDK/Hopper paths, workspace packages, and npm <span className="font-mono">_npx</span> caches—remediating issues automatically in real time.
+            Inspects workspace packages, npm <span className="font-mono">_npx</span> caches, and REA tuning parameters in read-only mode. Missing native tools (Ghidra, JDK, Hopper) are reported honestly without synthesizing stub binaries.
           </p>
         </div>
 

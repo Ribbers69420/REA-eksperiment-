@@ -1,12 +1,12 @@
 import {
   HOPPER_PGP_FINGERPRINT,
   HOST_OS_OPTIONS,
-  HostOsId,
+  type HostOsId,
   LINUX_DISTRO_OPTIONS,
-  LinuxDistroId,
+  type LinuxDistroId,
   REA_LATEST_PIN,
   SUPPORTED_CLIENTS,
-  AcquisitionMethod,
+  type AcquisitionMethod,
 } from './rea-catalog';
 
 export interface NodeVersionCheckResult {

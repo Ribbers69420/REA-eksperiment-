@@ -1,3 +1,5 @@
+import { sha256Bytes, sha256Utf8 } from './sha256';
+
 export interface JsSourceFileInput {
   path: string;
   content: string;
@@ -22,15 +24,20 @@ export interface JsReleaseExposureFinding {
 
 export interface JsAnalysisEvidenceResult {
   evidence_id: string;
+  legacy_evidence_id_v1: string;
+  sha256: string;
   operation: 'analyze_javascript_application';
   analysis_profile: {
     engine: 'rea-workbench-static-js';
     version: '6.10.1';
     executed_target: false;
+    hash_algorithm: 'sha256-fips-180-4';
   };
   appName: string;
   fileCount: number;
   totalBytes: number;
+  originalFileSizeBytes: number;
+  inspectedBytesCount: number;
   modules: {
     path: string;
     imports: string[];
@@ -51,9 +58,17 @@ export interface JsAnalysisEvidenceResult {
 
 export interface BinaryHeaderInspectionResult {
   evidence_id: string;
+  /** Versioned legacy v1 identifier preserved for provenance of earlier truncated-window records; never rewritten. */
+  legacy_evidence_id_v1: string;
   operation: 'inspect_binary_layout' | 'inspect_artifact' | 'inspect_model_artifact' | 'inspect_wasm_artifact';
   fileName: string;
+  /** Full original file size in bytes (alias of originalFileSizeBytes for backwards compatibility). */
   byteLength: number;
+  originalFileSizeBytes: number;
+  inspectedBytesCount: number;
+  isPartialWindowInspected: boolean;
+  sha256Scope: 'full_file' | 'inspected_window_only';
+  /** Full 64-character lowercase FIPS 180-4 SHA-256 hex digest. */
   sha256: string;
   formatId: string;
   formatLabel: string;
@@ -89,8 +104,11 @@ export interface RlEnvironmentPlan {
   coverageChecklist: string[];
 }
 
-function deterministicHexDigest(input: string): string {
-  // Fast deterministic 64-bit x 4 sponge hash (works identically in browser & Node without async SubtleCrypto)
+/**
+ * Legacy v1 non-cryptographic digest preserved strictly for referencing historical
+ * `legacy_evidence_id_v1` provenance fields. Never used for `sha256` or primary `evidence_id`.
+ */
+function legacyV1NonCryptoDigest(input: string): string {
   let h1 = 0xdeadbeef ^ input.length;
   let h2 = 0x41c6ce57 ^ input.length;
   let h3 = 0x9e3779b9 ^ input.length;
@@ -114,13 +132,14 @@ function deterministicHexDigest(input: string): string {
   return `${mix(h1)}${mix(h2)}${mix(h3)}${mix(h4)}`;
 }
 
-function bytesDigestHex(bytes: Uint8Array): string {
+function legacyV1BytesEvidenceId(bytes: Uint8Array, totalSize: number): string {
   let acc = '';
   const sampleLen = Math.min(bytes.length, 4096);
   for (let i = 0; i < sampleLen; i++) {
     acc += String.fromCharCode(bytes[i]);
   }
-  return deterministicHexDigest(`${bytes.length}:${acc}`);
+  const legacyHex = legacyV1NonCryptoDigest(`${totalSize}:${acc}`);
+  return `ev_${legacyHex.slice(0, 24)}`;
 }
 
 export const JS_ANALYSIS_SPECIMENS: {
@@ -235,7 +254,7 @@ export function analyzeJavascriptApplicationSource(input: {
   for (const file of files) {
     const filePath = file.path.trim() || 'snippet.js';
     const content = file.content;
-    totalBytes += content.length;
+    totalBytes += new TextEncoder().encode(content).byteLength;
     const lines = content.split(/\r?\n/);
 
     const imports = new Set<string>();
@@ -255,7 +274,6 @@ export function analyzeJavascriptApplicationSource(input: {
     lines.forEach((lineText, idx) => {
       const lineNum = idx + 1;
 
-      // Electron IPC edges
       for (const m of lineText.matchAll(/ipcMain\.handle\(\s*['"]([^'"]+)['"]/g)) {
         electronIpcEdges.push({ file: filePath, direction: 'main_handle', channel: m[1], line: lineNum });
       }
@@ -272,12 +290,10 @@ export function analyzeJavascriptApplicationSource(input: {
         electronIpcEdges.push({ file: filePath, direction: 'preload_expose', channel: m[1], line: lineNum });
       }
 
-      // Express / HTTP routes
       for (const m of lineText.matchAll(/\b(?:app|router)\.(get|post|put|patch|delete)\(\s*['"]([^'"]+)['"]/gi)) {
         routes.push({ method: m[1].toUpperCase(), path: m[2], line: lineNum });
       }
 
-      // Absolute API origins (for REA allowed_origins SPA discovery)
       for (const m of lineText.matchAll(/https?:\/\/([a-zA-Z0-9.-]+(?::\d+)?)/g)) {
         try {
           const parsed = new URL(m[0]);
@@ -287,7 +303,6 @@ export function analyzeJavascriptApplicationSource(input: {
         }
       }
 
-      // Release exposure checks
       if (/\/\/#\s*sourceMappingURL\s*=\s*(\S+)/.test(lineText)) {
         releaseExposures.push({
           id: `exp_${releaseExposures.length + 1}`,
@@ -355,14 +370,22 @@ export function analyzeJavascriptApplicationSource(input: {
   }
 
   const discoveredApiOrigins = Array.from(originSet).sort();
-  const digestSeed = JSON.stringify({
+  const canonicalPayload = JSON.stringify({
     appName: safeAppName,
-    files: files.map((f) => [f.path, f.content.length, deterministicHexDigest(f.content)]),
+    files: files.map((f) => [f.path, f.content]),
   });
-  const evidence_id = `ev_${deterministicHexDigest(digestSeed)}`;
+  const sha256 = sha256Utf8(canonicalPayload);
+  const evidence_id = `ev_${sha256.slice(0, 32)}`;
+
+  const legacySeed = JSON.stringify({
+    appName: safeAppName,
+    files: files.map((f) => [f.path, f.content.length, legacyV1NonCryptoDigest(f.content)]),
+  });
+  const legacy_evidence_id_v1 = `ev_${legacyV1NonCryptoDigest(legacySeed)}`;
 
   const observations: string[] = [
     `Inspected ${modules.length} JavaScript/Electron source file(s) (${totalBytes.toLocaleString()} bytes) statically without executing code.`,
+    `Computed full FIPS 180-4 SHA-256 digest: ${sha256}.`,
     `Extracted ${modules.reduce((a, m) => a + m.imports.length, 0)} module import(s), ${electronIpcEdges.length} Electron IPC edge(s), and ${modules.reduce((a, m) => a + m.routes.length, 0)} HTTP route declaration(s).`,
   ];
   if (discoveredApiOrigins.length > 0) {
@@ -384,7 +407,7 @@ export function analyzeJavascriptApplicationSource(input: {
   }
 
   const limitations = [
-    'In-browser static inspection parses submitted source text directly; packaged .asar archives, V8 bytecode caches, and native .node add-ons require local rea CLI or MCP execution.',
+    'In-browser static inspection parses submitted source text with regular expressions; packaged .asar archives, V8 bytecode caches, and native .node add-ons require local rea CLI or MCP execution.',
     'Dynamic require() expressions and runtime-computed IPC channel names cannot be proven absent statically.',
   ];
   const unknowns = [
@@ -407,15 +430,20 @@ export function analyzeJavascriptApplicationSource(input: {
 
   return {
     evidence_id,
+    legacy_evidence_id_v1,
+    sha256,
     operation: 'analyze_javascript_application',
     analysis_profile: {
       engine: 'rea-workbench-static-js',
       version: '6.10.1',
       executed_target: false,
+      hash_algorithm: 'sha256-fips-180-4',
     },
     appName: safeAppName,
     fileCount: modules.length,
     totalBytes,
+    originalFileSizeBytes: totalBytes,
+    inspectedBytesCount: totalBytes,
     modules,
     electronIpcEdges,
     discoveredApiOrigins,
@@ -464,11 +492,33 @@ function ascii(b: Uint8Array, start: number, len: number): string {
 export function inspectBinaryHeaderBytes(input: {
   fileName: string;
   bytes: Uint8Array;
+  /** Optional full file size when `bytes` is a leading header slice streamed from a larger file. */
+  originalFileSizeBytes?: number;
+  /** Optional precomputed full-file FIPS 180-4 SHA-256 hex digest when hashing a large file in chunks. */
+  fullFileSha256?: string;
 }): BinaryHeaderInspectionResult {
   const fileName = input.fileName.trim() || 'sample.bin';
   const b = input.bytes;
-  const sha256 = bytesDigestHex(b);
+  const originalFileSizeBytes =
+    typeof input.originalFileSizeBytes === 'number' && input.originalFileSizeBytes >= b.length
+      ? input.originalFileSizeBytes
+      : b.length;
+  const inspectedBytesCount = b.length;
+  const isPartialWindowInspected = originalFileSizeBytes > inspectedBytesCount;
+
+  const hasValidFullSha =
+    typeof input.fullFileSha256 === 'string' && /^[0-9a-f]{64}$/i.test(input.fullFileSha256.trim());
+
+  const sha256 = hasValidFullSha
+    ? input.fullFileSha256!.trim().toLowerCase()
+    : sha256Bytes(b);
+
+  const sha256Scope: 'full_file' | 'inspected_window_only' =
+    !isPartialWindowInspected || hasValidFullSha ? 'full_file' : 'inspected_window_only';
+
   const evidence_id = `ev_${sha256.slice(0, 24)}`;
+  const legacy_evidence_id_v1 = legacyV1BytesEvidenceId(b, originalFileSizeBytes);
+
   const magicHex = Array.from(b.slice(0, Math.min(8, b.length)))
     .map((x) => x.toString(16).padStart(2, '0'))
     .join(' ');
@@ -706,11 +756,33 @@ export function inspectBinaryHeaderBytes(input: {
     details.push({ label: 'PRG ROM Banks', value: String(b[4] ?? 0) }, { label: 'CHR ROM Banks', value: String(b[5] ?? 0) });
   }
 
+  const observations = [
+    `Original file size: ${originalFileSizeBytes.toLocaleString()} bytes; inspected header window: ${inspectedBytesCount.toLocaleString()} bytes (target never executed).`,
+    `SHA-256 (${sha256Scope === 'full_file' ? 'full file' : 'inspected window only'}): ${sha256}`,
+    `Leading magic bytes (${magicHex || 'empty'}) classified as ${formatLabel}.`,
+  ];
+
+  const limitations = [
+    'In-browser inspection validates header magic, architecture, full-file SHA-256 identity, and routing metadata; full disassembly/decompilation runs locally through REA MCP/CLI providers.',
+  ];
+  if (isPartialWindowInspected) {
+    limitations.push(
+      sha256Scope === 'full_file'
+        ? `Header classification parsed the leading ${inspectedBytesCount.toLocaleString()} bytes while SHA-256 streamed all ${originalFileSizeBytes.toLocaleString()} original bytes.`
+        : `Only a ${inspectedBytesCount.toLocaleString()}-byte slice of the ${originalFileSizeBytes.toLocaleString()}-byte file was supplied; SHA-256 covers the inspected window only.`
+    );
+  }
+
   return {
     evidence_id,
+    legacy_evidence_id_v1,
     operation,
     fileName,
-    byteLength: b.length,
+    byteLength: originalFileSizeBytes,
+    originalFileSizeBytes,
+    inspectedBytesCount,
+    isPartialWindowInspected,
+    sha256Scope,
     sha256,
     formatId,
     formatLabel,
@@ -723,13 +795,8 @@ export function inspectBinaryHeaderBytes(input: {
     recommendedProvider,
     recommendedMcpTool,
     recommendedCli,
-    observations: [
-      `Read ${b.length.toLocaleString()} bytes in memory from "${fileName}" without executing the target.`,
-      `Leading magic bytes (${magicHex || 'empty'}) classified as ${formatLabel}.`,
-    ],
-    limitations: [
-      'In-browser inspection validates header magic, architecture, and routing metadata; full disassembly/decompilation runs locally through REA MCP/CLI providers.',
-    ],
+    observations,
+    limitations,
   };
 }
 

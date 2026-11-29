@@ -1,4 +1,4 @@
-import { OfflineAiPlatformId } from './rea-catalog';
+import type { OfflineAiPlatformId } from './rea-catalog';
 
 export interface Win11OfflineOptions {
   systemName: string;

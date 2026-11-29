@@ -7,9 +7,11 @@ import {
   Cpu,
   FileCode2,
   FolderSearch,
+  KeyRound,
   Loader2,
   Play,
   RefreshCw,
+  Save,
   ScrollText,
   ShieldCheck,
   Terminal,
@@ -17,6 +19,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type {
+  AttestationState,
   ExternalToolCheck,
   ReadinessReport,
   ReadinessStatus,
@@ -40,12 +43,59 @@ import { RuntimeValidator } from './RuntimeValidator';
 import { AutonomousMaintenanceStatus, SelfHealPanel } from './SelfHealPanel';
 import { CodeArtifactBox } from './CodeArtifactBox';
 
+function AttestationBadge({ state }: { state: AttestationState }) {
+  switch (state) {
+    case 'functionally_verified':
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 whitespace-nowrap">
+          <CheckCircle2 className="w-3 h-3 shrink-0" />
+          Functionally Verified
+        </span>
+      );
+    case 'found':
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70 whitespace-nowrap">
+          <AlertTriangle className="w-3 h-3 shrink-0" />
+          Found on Disk
+        </span>
+      );
+    case 'configured':
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/70 whitespace-nowrap">
+          <KeyRound className="w-3 h-3 shrink-0" />
+          Configured (Unverified)
+        </span>
+      );
+    case 'not_applicable':
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 whitespace-nowrap">
+          Not Applicable
+        </span>
+      );
+    case 'failed':
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-200 dark:border-red-800/70 whitespace-nowrap">
+          <XCircle className="w-3 h-3 shrink-0" />
+          Failed
+        </span>
+      );
+    case 'missing':
+    default:
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 whitespace-nowrap">
+          <XCircle className="w-3 h-3 shrink-0 text-slate-500" />
+          Missing
+        </span>
+      );
+  }
+}
+
 function StatusBadge({ status }: { status: ReadinessStatus }) {
   if (status === 'ready') {
     return (
       <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 whitespace-nowrap">
         <CheckCircle2 className="w-3 h-3 shrink-0" />
-        Ready
+        Verified Ready
       </span>
     );
   }
@@ -60,14 +110,14 @@ function StatusBadge({ status }: { status: ReadinessStatus }) {
   if (status === 'unsupported') {
     return (
       <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 whitespace-nowrap">
-        Not on OS
+        Not Applicable
       </span>
     );
   }
   return (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-200 dark:border-red-800/70 whitespace-nowrap">
       <XCircle className="w-3 h-3 shrink-0" />
-      Missing
+      Incomplete / Failed
     </span>
   );
 }
@@ -100,6 +150,7 @@ export function AiReadinessDashboard({
   const persistedEnv = useWorkbenchEnvConfig();
   const [localReport, setLocalReport] = useState<ReadinessReport | null>(null);
   const [runningValidation, setRunningValidation] = useState(false);
+  const [testingGemini, setTestingGemini] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const report =
@@ -212,6 +263,7 @@ export function AiReadinessDashboard({
             reaDecompileTimeoutSec: initEnv.reaDecompileTimeoutSec,
             reaAnalysisProvider: initEnv.reaAnalysisProvider,
             reaLogLevel: initEnv.reaLogLevel,
+            persist: false,
           }),
         })
       : fetch('/api/readiness', { cache: 'no-store' });
@@ -265,9 +317,11 @@ export function AiReadinessDashboard({
     reaAnalysisProvider?: NormalizedEnvConfig['reaAnalysisProvider'];
     reaLogLevel?: NormalizedEnvConfig['reaLogLevel'];
     resetDefaults?: boolean;
+    persist?: boolean;
   }) => {
     setError(null);
     setRunningValidation(true);
+    const shouldPersist = overrides?.persist === true;
     const started = performance.now();
     try {
       let res: Response;
@@ -277,7 +331,7 @@ export function AiReadinessDashboard({
         res = await fetch('/api/readiness', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ resetDefaults: true }),
+          body: JSON.stringify({ resetDefaults: true, persist: true }),
         });
       } else {
         const targetConfig = {
@@ -290,26 +344,29 @@ export function AiReadinessDashboard({
           reaAnalysisProvider: overrides?.reaAnalysisProvider ?? reaAnalysisProvider,
           reaLogLevel: overrides?.reaLogLevel ?? reaLogLevel,
         };
-        const saved = saveWorkbenchEnvConfig(targetConfig);
-        updateWin11BuilderState({
-          ...(saved.ghidraPath ? { ghidraDir: saved.ghidraPath } : {}),
-          ...(saved.javaHome ? { javaHome: saved.javaHome } : {}),
-          maxMem: saved.ghidraHeadlessMaxMem,
-          startupTimeout: saved.reaStartupTimeoutMs,
-          decompileTimeout: saved.reaDecompileTimeoutSec,
-        });
+        if (shouldPersist) {
+          const saved = saveWorkbenchEnvConfig(targetConfig);
+          updateWin11BuilderState({
+            ...(saved.ghidraPath ? { ghidraDir: saved.ghidraPath } : {}),
+            ...(saved.javaHome ? { javaHome: saved.javaHome } : {}),
+            maxMem: saved.ghidraHeadlessMaxMem,
+            startupTimeout: saved.reaStartupTimeoutMs,
+            decompileTimeout: saved.reaDecompileTimeoutSec,
+          });
+        }
         res = await fetch('/api/readiness', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            ghidraPath: saved.ghidraPath,
-            javaHome: saved.javaHome,
-            hopperPath: saved.hopperPath,
-            ghidraHeadlessMaxMem: saved.ghidraHeadlessMaxMem,
-            reaStartupTimeoutMs: saved.reaStartupTimeoutMs,
-            reaDecompileTimeoutSec: saved.reaDecompileTimeoutSec,
-            reaAnalysisProvider: saved.reaAnalysisProvider,
-            reaLogLevel: saved.reaLogLevel,
+            ghidraPath: targetConfig.ghidraPath,
+            javaHome: targetConfig.javaHome,
+            hopperPath: targetConfig.hopperPath,
+            ghidraHeadlessMaxMem: targetConfig.ghidraHeadlessMaxMem,
+            reaStartupTimeoutMs: targetConfig.reaStartupTimeoutMs,
+            reaDecompileTimeoutSec: targetConfig.reaDecompileTimeoutSec,
+            reaAnalysisProvider: targetConfig.reaAnalysisProvider,
+            reaLogLevel: targetConfig.reaLogLevel,
+            persist: shouldPersist,
           }),
         });
       }
@@ -320,34 +377,11 @@ export function AiReadinessDashboard({
       }
       const durationMs = Math.round(performance.now() - started);
       const nextReport = data as ReadinessReport;
-      setDraftPaths({});
+      if (shouldPersist || overrides?.resetDefaults) {
+        setDraftPaths({});
+      }
       setLocalReport(nextReport);
       onReportUpdated?.(nextReport);
-
-      if (overrides?.resetDefaults) {
-        const gh = nextReport.toolChecks.find((t) => t.id === 'ghidra')?.detectedPath || '';
-        const jh = nextReport.toolChecks.find((t) => t.id === 'jdk')?.detectedPath || '';
-        const hp = nextReport.toolChecks.find((t) => t.id === 'hopper')?.detectedPath || '';
-        updateWin11BuilderState({
-          ...(gh ? { ghidraDir: gh } : {}),
-          ...(jh ? { javaHome: jh } : {}),
-          maxMem: '2G',
-          startupTimeout: '330000',
-          decompileTimeout: '60',
-        });
-        if (gh || jh || hp) {
-          saveWorkbenchEnvConfig({
-            ghidraPath: gh,
-            javaHome: jh,
-            hopperPath: hp,
-            ghidraHeadlessMaxMem: '2G',
-            reaStartupTimeoutMs: '330000',
-            reaDecompileTimeoutSec: '60',
-            reaAnalysisProvider: 'auto',
-            reaLogLevel: 'info',
-          });
-        }
-      }
 
       appendWorkbenchActivity({
         category: 'validation',
@@ -358,21 +392,25 @@ export function AiReadinessDashboard({
             ? 'warning'
             : 'failed',
         title: overrides?.resetDefaults
-          ? 'Re-probed Managed Default Environment'
-          : 'Cross-Platform Setup Validation Script Run',
+          ? 'Reset Saved Overrides & Re-Probed Host'
+          : shouldPersist
+          ? 'Saved Path Overrides & Re-Probed Host'
+          : 'Read-Only Host Verification Probe',
         summary: nextReport.summaryText,
         durationMs,
-        hostLabel: `${nextReport.platform}/${nextReport.arch}`,
+        hostLabel: `${nextReport.measuredHost} (${nextReport.platform}/${nextReport.arch})`,
         score: nextReport.overallScore,
         checks: nextReport.toolChecks.map((t) => ({
           name: t.name,
           status: t.status,
-          detail: t.detail,
+          detail: `[${t.attestationState}] ${t.detail}`,
         })),
         output: nextReport.validationTranscript,
       });
       onToast(
-        `Environment variables synced & validated — AI Readiness: ${nextReport.overallScore}% (${nextReport.overallStatus.toUpperCase()}).`
+        shouldPersist
+          ? `Path overrides saved & verified — Readiness: ${nextReport.overallScore}% (${nextReport.overallStatus.toUpperCase()}).`
+          : `Read-only host probe complete — Readiness: ${nextReport.overallScore}% (${nextReport.overallStatus.toUpperCase()}).`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Validation request failed.';
@@ -380,7 +418,7 @@ export function AiReadinessDashboard({
       appendWorkbenchActivity({
         category: 'validation',
         outcome: 'failed',
-        title: 'Cross-Platform Setup Validation Script Error',
+        title: 'Host Verification Probe Error',
         summary: msg,
         durationMs: Math.round(performance.now() - started),
         checks: [],
@@ -388,6 +426,62 @@ export function AiReadinessDashboard({
       });
     } finally {
       setRunningValidation(false);
+    }
+  };
+
+  const handleLiveTestGemini = async () => {
+    setError(null);
+    setTestingGemini(true);
+    const started = performance.now();
+    try {
+      const res = await fetch('/api/readiness', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ghidraPath,
+          javaHome,
+          hopperPath,
+          ghidraHeadlessMaxMem,
+          reaStartupTimeoutMs,
+          reaDecompileTimeoutSec,
+          reaAnalysisProvider,
+          reaLogLevel,
+          persist: false,
+          verifyGeminiLive: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.error || 'Live Gemini API verification request failed.');
+      }
+      const nextReport = data as ReadinessReport;
+      setLocalReport(nextReport);
+      onReportUpdated?.(nextReport);
+      const geminiTool = nextReport.toolChecks.find((t) => t.id === 'gemini_api');
+      appendWorkbenchActivity({
+        category: 'validation',
+        outcome:
+          geminiTool?.attestationState === 'functionally_verified' ? 'passed' : 'failed',
+        title: 'Live Gemini Provider Verification',
+        summary: geminiTool?.detail || nextReport.summaryText,
+        durationMs: Math.round(performance.now() - started),
+        hostLabel: `${nextReport.measuredHost} (${nextReport.platform}/${nextReport.arch})`,
+        score: nextReport.overallScore,
+        checks: geminiTool
+          ? [{ name: geminiTool.name, status: geminiTool.status, detail: geminiTool.detail }]
+          : [],
+        output: nextReport.validationTranscript,
+      });
+      onToast(
+        geminiTool?.attestationState === 'functionally_verified'
+          ? 'Gemini API key functionally verified against live provider.'
+          : `Gemini API check: ${geminiTool?.attestationState || 'failed'} — ${geminiTool?.detail || ''}`
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Live Gemini API test failed.';
+      setError(msg);
+    } finally {
+      setTestingGemini(false);
     }
   };
 
@@ -436,19 +530,32 @@ export function AiReadinessDashboard({
           )}
           <button
             type="button"
-            onClick={() => handleRunValidation()}
+            onClick={() => void handleLiveTestGemini()}
+            disabled={testingGemini || loading}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-blue-800 dark:text-blue-200 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+          >
+            {testingGemini ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <KeyRound className="w-3.5 h-3.5" />
+            )}
+            Live-Test Gemini API Key
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleRunValidation({ persist: false })}
             disabled={runningValidation || loading}
             className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
           >
             {runningValidation ? (
               <>
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Running Validation...
+                Probing Host...
               </>
             ) : (
               <>
                 <Play className="w-4 h-4" />
-                Run Setup Validation Script
+                Run Read-Only Host Probe
               </>
             )}
           </button>
@@ -467,7 +574,7 @@ export function AiReadinessDashboard({
       {loading || !report ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-10 flex items-center justify-center gap-2.5 text-sm text-slate-600 dark:text-slate-400">
           <Loader2 className="w-4 h-4 animate-spin text-blue-700 dark:text-blue-400" />
-          <span>Probing host environment variables and external tools...</span>
+          <span>Running read-only host environment probe...</span>
         </div>
       ) : (
         <>
@@ -475,7 +582,9 @@ export function AiReadinessDashboard({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Overall AI Readiness</span>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
+                  Honest Host Readiness
+                </span>
                 <StatusBadge status={report.overallStatus} />
               </div>
               <div className="flex items-baseline gap-2">
@@ -483,37 +592,60 @@ export function AiReadinessDashboard({
                   {report.overallScore}%
                 </span>
                 <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {report.toolChecks.filter((t) => t.status === 'ready').length}/
-                  {report.toolChecks.filter((t) => t.status !== 'unsupported').length} subsystems ready
+                  {
+                    report.toolChecks.filter(
+                      (t) => t.attestationState === 'functionally_verified'
+                    ).length
+                  }
+                  /
+                  {
+                    report.toolChecks.filter(
+                      (t) => t.attestationState !== 'not_applicable'
+                    ).length
+                  }{' '}
+                  functionally verified
                 </span>
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{report.summaryText}</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                {report.summaryText}
+              </p>
             </div>
 
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
-                <Cpu className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
-                <span>Detected Host Platform</span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
+                  <Cpu className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
+                  <span>Measured Host &amp; Timestamp</span>
+                </div>
+                {report.readOnlyProbe && (
+                  <span className="px-1.5 py-0.5 text-[10px] font-mono rounded border bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700">
+                    Read-Only Probe
+                  </span>
+                )}
               </div>
-              <div className="text-lg font-semibold font-mono text-slate-900 dark:text-slate-100">
-                {report.platform}/{report.arch}
+              <div className="text-sm font-semibold font-mono text-slate-900 dark:text-slate-100 break-words">
+                {report.measuredHost}
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400">
                 Profile: <span className="font-mono text-slate-800 dark:text-slate-200">{report.hostOsId}</span> · Kernel{' '}
                 <span className="font-mono">{report.osRelease}</span>
+              </p>
+              <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                Measured: {new Date(report.timestamp).toLocaleString()}
               </p>
             </div>
 
             <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-2">
               <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
                 <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                <span>Environment Variables Checked</span>
+                <span>Environment Variables Probed</span>
               </div>
               <div className="text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                {report.envChecks.filter((e) => e.configured).length} / {report.envChecks.length} Set
+                {report.envChecks.filter((e) => e.configured).length} / {report.envChecks.length} Configured
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-                Secrets such as <span className="font-mono">GEMINI_API_KEY</span> are verified on the server and never exposed to the browser.
+                Non-empty <span className="font-mono">GEMINI_API_KEY</span> is reported as{' '}
+                <span className="font-mono">configured</span> until explicitly verified against the live provider.
               </p>
             </div>
           </div>
@@ -548,7 +680,7 @@ export function AiReadinessDashboard({
                   </h2>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Configure and verify Ghidra, JDK, Hopper paths and REA tuning variables. Changes persist across the entire workbench.
+                  Probe real Ghidra, JDK, Hopper paths and REA tuning variables without modifying disk. Use &ldquo;Save Path Overrides&rdquo; to explicitly persist values.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -560,20 +692,29 @@ export function AiReadinessDashboard({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md transition-colors whitespace-nowrap"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  Re-probe Defaults
+                  Clear Overrides
                 </button>
                 <button
                   type="button"
-                  onClick={() => handleRunValidation()}
+                  onClick={() => void handleRunValidation({ persist: false })}
                   disabled={runningValidation}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
                 >
                   {runningValidation ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <Play className="w-3.5 h-3.5" />
                   )}
-                  Verify Tools &amp; Run Script
+                  Probe Paths (Read-Only)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleRunValidation({ persist: true })}
+                  disabled={runningValidation}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  Save Path Overrides
                 </button>
               </div>
             </div>
@@ -756,7 +897,7 @@ export function AiReadinessDashboard({
               </div>
             </div>
 
-            {/* 6 External Tool Cards */}
+            {/* External Tool & Subsystem Attestation Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {report.toolChecks.map((tool) => {
                 const selected = selectedToolId === tool.id;
@@ -772,14 +913,26 @@ export function AiReadinessDashboard({
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">{tool.name}</div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{tool.category}</div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                          {tool.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {tool.category} · <span className="font-mono">{tool.probeType}</span>
+                        </div>
                       </div>
-                      <StatusBadge status={tool.status} />
+                      <AttestationBadge state={tool.attestationState} />
                     </div>
 
-                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{tool.detail}</p>
+                    {tool.isStubOrEcho && (
+                      <div className="p-2 rounded bg-red-50 dark:bg-red-950/50 border border-red-200 dark:border-red-800 text-[11px] font-medium text-red-800 dark:text-red-300">
+                        Rejected: Detected echo-only wrapper / stub script instead of a real executable.
+                      </div>
+                    )}
+
+                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
+                      {tool.detail}
+                    </p>
 
                     <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-1 text-[11px]">
                       <div className="flex justify-between gap-2">
@@ -788,14 +941,25 @@ export function AiReadinessDashboard({
                           {tool.detectedPath || tool.version || 'Not detected'}
                         </span>
                       </div>
+                      {tool.observedOutput && (
+                        <div className="flex justify-between gap-2">
+                          <span className="text-slate-500 dark:text-slate-400 shrink-0">Observed:</span>
+                          <span className="font-mono text-slate-700 dark:text-slate-300 truncate">
+                            {tool.observedOutput}
+                          </span>
+                        </div>
+                      )}
                       {tool.version && tool.detectedPath && (
                         <div className="flex justify-between gap-2">
                           <span className="text-slate-500 dark:text-slate-400 shrink-0">Version:</span>
-                          <span className="font-mono text-slate-700 dark:text-slate-300 truncate">{tool.version}</span>
+                          <span className="font-mono text-slate-700 dark:text-slate-300 truncate">
+                            {tool.version}
+                          </span>
                         </div>
                       )}
                       <div className="text-slate-500 dark:text-slate-400 pt-1">
-                        <span className="font-medium text-slate-700 dark:text-slate-300">Action:</span> {tool.remediation}
+                        <span className="font-medium text-slate-700 dark:text-slate-300">Action:</span>{' '}
+                        {tool.remediation}
                       </div>
                     </div>
                   </button>
@@ -899,7 +1063,10 @@ export function AiReadinessDashboard({
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{env.requiredFor}</div>
                         </td>
                         <td className="py-3 px-4 align-top">
-                          <StatusBadge status={env.status} />
+                          <AttestationBadge state={env.attestationState} />
+                          <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-1">
+                            {env.probeType}
+                          </div>
                         </td>
                         <td className="py-3 px-4 align-top space-y-1">
                           <div className="font-mono text-slate-800 dark:text-slate-200 break-all">
@@ -945,9 +1112,11 @@ export function AiReadinessDashboard({
                       <span className="text-xs font-medium text-slate-900 dark:text-slate-100">
                         {step.step}. {step.label}
                       </span>
-                      <StatusBadge status={step.status} />
+                      <AttestationBadge state={step.attestationState} />
                     </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">{step.detail}</p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+                      {step.detail}
+                    </p>
                   </div>
                 ))}
               </div>

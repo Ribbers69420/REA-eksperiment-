@@ -160,6 +160,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
           reaDecompileTimeoutSec,
           reaAnalysisProvider,
           reaLogLevel,
+          persist: false,
         }),
       });
       const data = (await res.json()) as ReadinessReport;
@@ -168,7 +169,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
       const durationMs = Math.round(performance.now() - started);
       setStepProbeNote(
         match
-          ? `${match.name}: ${match.status.toUpperCase()} — ${match.detail}`
+          ? `${match.name}: ${match.attestationState.toUpperCase()} — ${match.detail}`
           : `Probe finished (${data.overallScore}% overall readiness).`
       );
       appendWorkbenchActivity({
@@ -238,6 +239,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
           reaDecompileTimeoutSec: saved.reaDecompileTimeoutSec,
           reaAnalysisProvider: saved.reaAnalysisProvider,
           reaLogLevel: saved.reaLogLevel,
+          persist: true,
         }),
       });
       const report = (await res.json()) as ReadinessReport;

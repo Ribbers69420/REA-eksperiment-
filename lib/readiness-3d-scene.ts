@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import type { ExternalToolCheck, ReadinessStatus } from './readiness-engine';
+import type { AttestationState, ExternalToolCheck, ReadinessStatus } from './readiness-engine';
 
 export type CameraPresetId = 'overview' | 'core' | 'blueprint';
 
@@ -22,13 +22,23 @@ const STATUS_HEX: Record<ReadinessStatus, number> = {
   unsupported: 0x64748b,
 };
 
+const ATTESTATION_HEX: Record<AttestationState, number> = {
+  functionally_verified: 0x10b981,
+  found: 0xf59e0b,
+  configured: 0x3b82f6,
+  missing: 0x94a3b8,
+  failed: 0xef4444,
+  not_applicable: 0x64748b,
+};
+
 const TOOL_ORDER: ExternalToolCheck['id'][] = [
   'nodejs',
   'ghidra',
   'jdk',
   'hopper',
   'supervisor',
-  'ai_mcp',
+  'mcp_stdio',
+  'gemini_api',
 ];
 
 // Pre-allocated scratch helpers (zero per-frame GC)
@@ -863,7 +873,8 @@ export function createReadinessTopologyScene(
     for (const tool of tools) {
       const st = stations.get(tool.id);
       if (!st) continue;
-      const hex = STATUS_HEX[tool.status] ?? STATUS_HEX.warning;
+      const hex =
+        ATTESTATION_HEX[tool.attestationState] ?? STATUS_HEX[tool.status] ?? STATUS_HEX.warning;
       st.beaconMat.color.setHex(hex);
       st.beaconMat.emissive.setHex(hex);
       st.conduitMat.color.setHex(hex);

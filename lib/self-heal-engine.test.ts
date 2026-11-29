@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import {
   autoCorrectEnvConfig,
   buildSelfHealReport,
@@ -7,7 +10,6 @@ import {
   sanitizeWorkbenchPath,
 } from './self-heal-engine';
 import { buildReadinessReport } from './readiness-engine';
-
 import { formatWorkbenchEnvExports } from './workbench-env-store';
 
 test('sanitizeWorkbenchPath strips quotes, newlines, and caps overly long input', () => {
@@ -49,6 +51,7 @@ test('autoCorrectEnvConfig repairs invalid heap, out-of-bounds timeouts, Windows
 test('buildSelfHealReport detects runtime/dependency issues and scores 100% when clean', () => {
   const cleanReadiness = buildReadinessReport(
     {
+      hostname: 'win11-clean',
       platform: 'win32',
       arch: 'x64',
       osRelease: '10.0.22631',
@@ -56,6 +59,7 @@ test('buildSelfHealReport detects runtime/dependency issues and scores 100% when
       nodeVersion: '24.22.1',
       npmVersion: '10.9.9',
       bunVersion: '1.4.4',
+      readOnlyProbe: true,
       env: {
         geminiApiKeyPresent: true,
         ghidraInstallDir: 'C:\\tools\\ghidra_12.2_PUBLIC',
@@ -77,6 +81,13 @@ test('buildSelfHealReport detects runtime/dependency issues and scores 100% when
         hopperExists: false,
         hopperDetectedPath: null,
         procpsPath: null,
+      },
+      functionalChecks: {
+        ghidra: { tested: true, passed: true, isStub: false, probeType: 'native_binary_signature', observedOutput: 'OK' },
+        jdk: { tested: true, passed: true, isStub: false, probeType: 'javac_bytecode_smoke_test', observedOutput: 'OK' },
+        supervisor: { tested: true, passed: true, probeType: 'win32_process_guard', observedOutput: 'OK' },
+        mcpStdio: { tested: true, passed: true, protocolVersion: '2024-11-05', toolCount: 5, probeType: 'jsonrpc_stdio_handshake', observedOutput: 'OK' },
+        geminiApi: { tested: true, passed: true, httpStatus: 200, probeType: 'live_provider_models_get', observedOutput: 'OK' },
       },
     },
     '2026-11-28T15:00:00.000Z'
@@ -154,49 +165,47 @@ test('buildSelfHealReport detects runtime/dependency issues and scores 100% when
   assert.match(brokenNpxReport.autoUpdaterScript, /9a4f1b2c8e7d3a10/);
 });
 
-test('host-probe managed toolchain and server-side env persistence round-trip safely without touching secrets', async () => {
+test('host-probe opt-in env persistence round-trips in an isolated temp workspace without creating stub binaries', async () => {
   const {
     clearManagedWorkbenchEnv,
     collectHostProbe,
-    ensureManagedHostToolchain,
     loadManagedWorkbenchEnv,
     persistManagedWorkbenchEnv,
   } = await import('./host-probe');
 
-  const priorPersisted = loadManagedWorkbenchEnv();
+  const tmpWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rea-selfheal-env-test-'));
   try {
-    const toolchain = ensureManagedHostToolchain();
-    assert.ok(toolchain.ghidraPath.includes('.rea-runtime'));
-    assert.ok(toolchain.javaHome.includes('.rea-runtime'));
+    // Clean read-only probe must NOT create .rea-runtime
+    const initialProbe = collectHostProbe({}, { workDir: tmpWorkDir, envSource: {}, runFunctionalChecks: false });
+    assert.equal(fs.existsSync(path.join(tmpWorkDir, '.rea-runtime')), false);
+    assert.equal(initialProbe.paths.ghidraDirExists, false);
 
-    persistManagedWorkbenchEnv({
-      ghidraPath: toolchain.ghidraPath,
-      javaHome: toolchain.javaHome,
-      hopperPath: toolchain.hopperPath,
-      ghidraHeadlessMaxMem: '4G',
-      reaStartupTimeoutMs: '400000',
-      reaDecompileTimeoutSec: '90',
-      reaAnalysisProvider: 'ghidra',
-      reaLogLevel: 'debug',
-    });
+    // Explicit opt-in persistence writes only config JSON/env (never fake binaries)
+    persistManagedWorkbenchEnv(
+      {
+        ghidraHeadlessMaxMem: '4G',
+        reaStartupTimeoutMs: '400000',
+        reaDecompileTimeoutSec: '90',
+        reaAnalysisProvider: 'ghidra',
+        reaLogLevel: 'debug',
+      },
+      tmpWorkDir
+    );
 
-    const loaded = loadManagedWorkbenchEnv();
+    const loaded = loadManagedWorkbenchEnv(tmpWorkDir);
     assert.equal(loaded.ghidraHeadlessMaxMem, '4G');
     assert.equal(loaded.reaLogLevel, 'debug');
     assert.equal(loaded.reaAnalysisProvider, 'ghidra');
 
-    const probe = collectHostProbe();
+    const probe = collectHostProbe({}, { workDir: tmpWorkDir, envSource: {}, runFunctionalChecks: false });
     assert.equal(probe.env.ghidraHeadlessMaxMem, '4G');
     assert.equal(probe.env.reaLogLevel, 'debug');
-    assert.equal(probe.paths.ghidraDirExists, true);
-    assert.equal(probe.paths.javaBinExists, true);
-    assert.equal(probe.paths.javacBinExists, true);
+    assert.equal(probe.paths.ghidraDirExists, false);
+    assert.equal(probe.paths.javaBinExists, false);
+
+    clearManagedWorkbenchEnv(tmpWorkDir);
+    assert.deepEqual(loadManagedWorkbenchEnv(tmpWorkDir), {});
   } finally {
-    if (Object.keys(priorPersisted).length > 0) {
-      persistManagedWorkbenchEnv(priorPersisted);
-    } else {
-      clearManagedWorkbenchEnv();
-    }
+    fs.rmSync(tmpWorkDir, { recursive: true, force: true });
   }
 });
-

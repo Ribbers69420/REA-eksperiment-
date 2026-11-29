@@ -17,9 +17,9 @@ import {
   Wand2,
   XCircle,
 } from 'lucide-react';
+import type { AttestationState } from '@/lib/readiness-engine';
 import type {
   RuntimeEnvCheckItem,
-  RuntimeEnvStatus,
   RuntimeValidationReport,
 } from '@/lib/runtime-validator';
 import { useWorkbenchEnvConfig } from '@/lib/workbench-env-store';
@@ -27,36 +27,50 @@ import { appendWorkbenchActivity } from '@/lib/workbench-activity-store';
 
 type TierFilter = 'all' | 'mandatory' | 'tuning';
 
-function EnvStatusBadge({ status }: { status: RuntimeEnvStatus }) {
-  if (status === 'valid') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 whitespace-nowrap">
-        <CheckCircle2 className="w-3 h-3 shrink-0" />
-        Verified
-      </span>
-    );
+function EnvAttestationBadge({ state }: { state: AttestationState }) {
+  switch (state) {
+    case 'functionally_verified':
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 whitespace-nowrap">
+          <CheckCircle2 className="w-3 h-3 shrink-0" />
+          Functionally Verified
+        </span>
+      );
+    case 'found':
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70 whitespace-nowrap">
+          <AlertTriangle className="w-3 h-3 shrink-0" />
+          Found on Disk
+        </span>
+      );
+    case 'configured':
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/70 whitespace-nowrap">
+          Configured
+        </span>
+      );
+    case 'not_applicable':
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 whitespace-nowrap">
+          Not Applicable
+        </span>
+      );
+    case 'failed':
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-200 dark:border-red-800/70 whitespace-nowrap">
+          <XCircle className="w-3 h-3 shrink-0" />
+          Failed
+        </span>
+      );
+    case 'missing':
+    default:
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-slate-700 whitespace-nowrap">
+          <XCircle className="w-3 h-3 shrink-0 text-slate-500" />
+          Missing
+        </span>
+      );
   }
-  if (status === 'warning') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70 whitespace-nowrap">
-        <AlertTriangle className="w-3 h-3 shrink-0" />
-        Warning
-      </span>
-    );
-  }
-  if (status === 'unsupported') {
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 whitespace-nowrap">
-        N/A on OS
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-200 dark:border-red-800/70 whitespace-nowrap">
-      <XCircle className="w-3 h-3 shrink-0" />
-      Missing
-    </span>
-  );
 }
 
 function TierTag({ tier }: { tier: RuntimeEnvCheckItem['tier'] }) {
@@ -96,7 +110,7 @@ export function RuntimeValidator({
   const [report, setReport] = useState<RuntimeValidationReport | null>(null);
   const [scanning, setScanning] = useState(false);
   const [hydrating, setHydrating] = useState(false);
-  const [liveWatch, setLiveWatch] = useState(true);
+  const [liveWatch, setLiveWatch] = useState(false);
   const [scanCount, setScanCount] = useState(0);
   const [tierFilter, setTierFilter] = useState<TierFilter>('all');
   const [error, setError] = useState<string | null>(null);
@@ -124,7 +138,7 @@ export function RuntimeValidator({
     }
   }, []);
 
-  // Initial scan on mount and whenever persisted workbenchEnv changes (timer avoids sync setState in effect)
+  // Initial strictly read-only scan on mount and whenever persisted workbenchEnv changes
   useEffect(() => {
     const timer = window.setTimeout(() => {
       void runProcessEnvScan(false);
@@ -134,7 +148,7 @@ export function RuntimeValidator({
     };
   }, [runProcessEnvScan, workbenchEnv.savedAt]);
 
-  // Real-time 5-second live polling loop while active and tab is visible
+  // Optional read-only 5-second live polling loop when user enables Live Watch
   useEffect(() => {
     if (!liveWatch) return;
     const intervalId = window.setInterval(() => {
@@ -155,11 +169,11 @@ export function RuntimeValidator({
       const res = await fetch('/api/runtime-env', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'hydrate_process_env' }),
+        body: JSON.stringify({ action: 'strip_java_conflicts' }),
       });
       const data = (await res.json()) as RuntimeValidationReport & { error?: string };
       if (!res.ok) {
-        throw new Error(data.error || 'Failed to synchronize server process.env.');
+        throw new Error(data.error || 'Failed to validate server process.env.');
       }
       setReport(data);
       setScanCount((prev) => prev + 1);
@@ -292,7 +306,7 @@ export function RuntimeValidator({
               ) : (
                 <ShieldCheck className="w-3.5 h-3.5" />
               )}
-              Sync Managed Paths to process.env
+              Strip JVM Conflicts &amp; Re-Scan
             </button>
           </div>
         </div>
@@ -302,13 +316,13 @@ export function RuntimeValidator({
             <div className="flex flex-wrap items-center gap-2">
               <Terminal className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
               <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                Real-Time <span className="font-mono">process.env</span> Runtime Validator
+                Read-Only <span className="font-mono">process.env</span> Runtime Validator
               </h2>
               {overallBadge}
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-400">
-              Live server-side scan of mandatory <span className="font-mono">GHIDRA_INSTALL_DIR</span>,{' '}
-              <span className="font-mono">JAVA_HOME</span>, and runtime binaries verified directly on disk.
+              Read-only server scan of <span className="font-mono">GHIDRA_INSTALL_DIR</span>,{' '}
+              <span className="font-mono">JAVA_HOME</span>, and runtime binaries with echo-stub detection.
             </p>
           </div>
 
@@ -320,23 +334,19 @@ export function RuntimeValidator({
             >
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
-                  liveWatch ? 'bg-emerald-600 animate-pulse' : 'bg-amber-500'
+                  liveWatch ? 'bg-emerald-600 animate-pulse' : 'bg-slate-400'
                 }`}
               />
-              {liveWatch ? 'Live (5s)' : 'Paused'}
+              {liveWatch ? 'Live (5s)' : 'Manual'}
             </button>
             <button
               type="button"
-              onClick={() => void handleSyncProcessEnv()}
-              disabled={hydrating}
+              onClick={() => void runProcessEnvScan(true)}
+              disabled={scanning || hydrating}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
             >
-              {hydrating ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <ShieldCheck className="w-3.5 h-3.5" />
-              )}
-              Sync process.env
+              <RefreshCw className={`w-3.5 h-3.5 ${scanning ? 'animate-spin' : ''}`} />
+              Scan Now
             </button>
             {onOpenFullValidator && (
               <button
@@ -387,7 +397,7 @@ export function RuntimeValidator({
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  Host <span className="font-mono text-slate-800 dark:text-slate-200">{report.platform}/{report.arch}</span> · Node{' '}
+                  Measured Host <span className="font-mono text-slate-800 dark:text-slate-200">{report.measuredHost}</span> · Node{' '}
                   <span className="font-mono">v{report.nodeVersion}</span>
                 </p>
               </div>
@@ -407,9 +417,9 @@ export function RuntimeValidator({
                       <span
                         key={m.key}
                         className={`px-1.5 py-0.5 rounded border ${
-                          m.status === 'valid'
+                          m.attestationState === 'functionally_verified'
                             ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
-                            : m.status === 'warning'
+                            : m.attestationState === 'found'
                             ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
                             : 'bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-200 dark:border-red-800/70'
                         }`}
@@ -424,7 +434,7 @@ export function RuntimeValidator({
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400">
                     <Activity className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                    Real-Time Poll Monitor
+                    Read-Only Poll Monitor
                   </span>
                   <button
                     type="button"
@@ -439,7 +449,7 @@ export function RuntimeValidator({
                     ) : (
                       <>
                         <Play className="w-3 h-3" />
-                        Resume
+                        Watch
                       </>
                     )}
                   </button>
@@ -447,10 +457,10 @@ export function RuntimeValidator({
                 <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
-                      liveWatch ? 'bg-emerald-600 animate-pulse' : 'bg-amber-500'
+                      liveWatch ? 'bg-emerald-600 animate-pulse' : 'bg-slate-400'
                     }`}
                   />
-                  <span>{liveWatch ? 'Active · 5s Real-Time Scan' : 'Live Scan Paused'}</span>
+                  <span>{liveWatch ? 'Active · 5s Read-Only Scan' : 'Manual Read-Only Scan'}</span>
                 </div>
                 <p className="text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400">
                   Scan #{scanCount} · Last: {formattedLastScan} · Uptime {report.uptimeSeconds}s
@@ -461,9 +471,9 @@ export function RuntimeValidator({
             <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700 dark:text-slate-300">
                 <span>
-                  Readiness:{' '}
-                  <strong className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
-                    {report.readinessPercent}%
+                  Measured Host:{' '}
+                  <strong className="font-mono text-slate-900 dark:text-slate-100">
+                    {report.measuredHost}
                   </strong>
                 </span>
                 <span className="text-slate-300" aria-hidden="true">
@@ -471,7 +481,7 @@ export function RuntimeValidator({
                 </span>
                 <span>
                   Mandatory Paths:{' '}
-                  <strong className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
+                  <strong className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
                     {report.mandatoryPassed}/{report.mandatoryTotal}
                   </strong>
                 </span>
@@ -526,8 +536,7 @@ export function RuntimeValidator({
                     Server <span className="font-mono">process.env</span> Inspection Matrix
                   </h2>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Allowlisted REA &amp; Ghidra keys read directly from Node.js server{' '}
-                    <span className="font-mono">process.env</span>; secret values remain masked.
+                    Read-only inspection of Node.js server <span className="font-mono">process.env</span>; secrets remain masked and unverified until tested.
                   </p>
                 </div>
 
@@ -567,9 +576,9 @@ export function RuntimeValidator({
                 <thead>
                   <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-400">
                     <th className="py-2.5 px-4">Environment Variable</th>
-                    <th className="py-2.5 px-4">Status</th>
-                    <th className="py-2.5 px-4">Source / Disk Check</th>
-                    <th className="py-2.5 px-4">Resolved Value &amp; Diagnostics</th>
+                    <th className="py-2.5 px-4">Attestation</th>
+                    <th className="py-2.5 px-4">Probe / Source</th>
+                    <th className="py-2.5 px-4">Resolved Value &amp; Observed Output</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
@@ -585,34 +594,29 @@ export function RuntimeValidator({
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">{entry.label}</div>
                       </td>
                       <td className="py-3 px-4 align-top">
-                        <EnvStatusBadge status={entry.status} />
+                        <EnvAttestationBadge state={entry.attestationState} />
                       </td>
                       <td className="py-3 px-4 align-top space-y-1 whitespace-nowrap">
                         <div className="font-mono text-[11px] text-slate-700 dark:text-slate-300">
                           {entry.source}
                         </div>
-                        {entry.diskVerified !== null && (
-                          <div
-                            className={`text-[11px] font-medium ${
-                              entry.diskVerified ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'
-                            }`}
-                          >
-                            {entry.diskVerified ? 'On-disk verified' : 'Not found on disk'}
-                          </div>
-                        )}
+                        <div className="font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                          {entry.probeType}
+                        </div>
                       </td>
                       <td className="py-3 px-4 align-top space-y-1">
                         <div className="font-mono text-slate-800 dark:text-slate-200 break-all">
                           {entry.displayValue}
                         </div>
                         <div className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
-                          {entry.detail}
+                          {entry.observedOutput}
                         </div>
-                        {entry.status !== 'valid' && entry.status !== 'unsupported' && (
-                          <div className="text-[11px] text-blue-700 dark:text-blue-400 font-medium">
-                            Action: {entry.fixHint}
-                          </div>
-                        )}
+                        {entry.attestationState !== 'functionally_verified' &&
+                          entry.attestationState !== 'not_applicable' && (
+                            <div className="text-[11px] text-blue-700 dark:text-blue-400 font-medium">
+                              Action: {entry.fixHint}
+                            </div>
+                          )}
                       </td>
                     </tr>
                   ))}

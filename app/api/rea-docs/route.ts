@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import {
   isAllowedRepoDocPath,
@@ -5,7 +6,8 @@ import {
   REA_REPO_META,
 } from '@/lib/rea-repo-catalog';
 
-const RAW_GITHUB_BASE = 'https://raw.githubusercontent.com/morluto/rea/main/';
+const PINNED_REVISION = `rea-agents-${REA_REPO_META.version}`;
+const RAW_GITHUB_BASE = `https://raw.githubusercontent.com/${REA_REPO_META.owner}/${REA_REPO_META.repo}/${PINNED_REVISION}/`;
 const MAX_DOC_BYTES = 250_000;
 
 export async function GET(req: NextRequest) {
@@ -24,7 +26,7 @@ export async function GET(req: NextRequest) {
     );
   }
 
-  const githubBlobUrl = `${REA_REPO_META.githubUrl}/blob/main/${docPath}`;
+  const githubBlobUrl = `${REA_REPO_META.githubUrl}/blob/${PINNED_REVISION}/${docPath}`;
   const fetchUrl = `${RAW_GITHUB_BASE}${docPath}`;
 
   try {
@@ -33,7 +35,7 @@ export async function GET(req: NextRequest) {
     const upstream = await fetch(fetchUrl, {
       signal: controller.signal,
       headers: {
-        'User-Agent': 'rea-workbench-docs-viewer/6.10.1',
+        'User-Agent': `rea-workbench-docs-viewer/${REA_REPO_META.version}`,
         Accept: 'text/plain, text/markdown',
       },
       next: { revalidate: 3600 },
@@ -41,11 +43,13 @@ export async function GET(req: NextRequest) {
     clearTimeout(timer);
 
     if (!upstream.ok) {
-      throw new Error(`Upstream GitHub returned HTTP ${upstream.status}`);
+      throw new Error(`Upstream GitHub tag ${PINNED_REVISION} returned HTTP ${upstream.status}`);
     }
 
-    const rawText = await upstream.text();
-    const truncated = rawText.length > MAX_DOC_BYTES;
+    const rawBytes = Buffer.from(await upstream.arrayBuffer());
+    const originalSha256 = crypto.createHash('sha256').update(rawBytes).digest('hex');
+    const rawText = rawBytes.toString('utf8');
+    const truncated = rawBytes.byteLength > MAX_DOC_BYTES;
     const boundedText = truncated
       ? `${rawText.slice(0, MAX_DOC_BYTES)}\n\n---\n*Truncated at ${(MAX_DOC_BYTES / 1000).toFixed(0)} KB for browser rendering. Open on GitHub for the full file.*`
       : rawText;
@@ -54,10 +58,15 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         path: docPath,
-        source: 'github_live',
+        revision: PINNED_REVISION,
+        source: 'github_pinned_tag',
+        provenance: 'verified_original_github_tag',
+        originalAvailable: true,
+        originalSha256,
+        originalByteLength: rawBytes.byteLength,
         githubUrl: githubBlobUrl,
         content,
-        byteLength: rawText.length,
+        byteLength: rawBytes.byteLength,
         truncated,
       },
       {
@@ -65,32 +74,39 @@ export async function GET(req: NextRequest) {
         headers: { 'X-Content-Type-Options': 'nosniff' },
       }
     );
-  } catch {
-    const fallbackContent = [
-      `# ${docPath}`,
+  } catch (err) {
+    const companionGuide = [
+      `# ${docPath} — Original File Not Bundled Locally`,
       '',
-      `Live fetch from \`morluto/rea\` (\`main\`) is temporarily unavailable in this environment.`,
+      `The original upstream document from \`${REA_REPO_META.fullName}@${PINNED_REVISION}\` is **not bundled on disk** in this workbench revision, and live GitHub fetch failed (${err instanceof Error ? err.message : 'offline/network unavailable'}).`,
       '',
-      '## Offline Reference Summary',
-      `- **Repository**: \`${REA_REPO_META.fullName}\` (pinned \`v${REA_REPO_META.version}\`)`,
-      `- **Document Path**: \`${docPath}\``,
-      `- **Official GitHub URL**: ${githubBlobUrl}`,
-      `- **CLI Guidance Lookup**: \`rea guidance --query "${docPath.replace(/\.md$/, '').split('/').pop() || 'rea'}"\``,
-      '',
-      'Use `npx -y rea-agents@6.10.1 setup` or inspect the installed `.agents/skills/reverse-engineer-anything/` directory locally when operating air-gapped.',
+      '## Provenance Notice',
+      `- **Status**: \`missing_original_on_disk\` (HTTP 404 — NOT an original upstream guide)`,
+      `- **Pinned Upstream Revision**: \`${PINNED_REVISION}\``,
+      `- **Requested Path**: \`${docPath}\``,
+      `- **Canonical GitHub URL**: ${githubBlobUrl}`,
+      `- **Local CLI Lookup (after installing rea-agents)**: \`rea guidance --query "${docPath.replace(/\.md$/, '').split('/').pop() || 'rea'}"\``,
     ].join('\n');
 
+    // Never return HTTP 200 pretending fallback text is an original upstream document
     return NextResponse.json(
       {
         path: docPath,
-        source: 'offline_fallback',
+        revision: PINNED_REVISION,
+        source: 'missing_original',
+        provenance: 'missing_original_on_disk',
+        originalAvailable: false,
+        originalSha256: null,
+        originalByteLength: null,
         githubUrl: githubBlobUrl,
-        content: fallbackContent,
-        byteLength: fallbackContent.length,
+        content: null,
+        companionGuide,
+        byteLength: 0,
         truncated: false,
+        error: `Original document "${docPath}" at pinned tag ${PINNED_REVISION} is not bundled locally and could not be fetched from GitHub.`,
       },
       {
-        status: 200,
+        status: 404,
         headers: { 'X-Content-Type-Options': 'nosniff' },
       }
     );

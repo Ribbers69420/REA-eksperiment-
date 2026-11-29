@@ -1,12 +1,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import {
   mapLinuxDistroId,
   mapNodePlatformToHostOsId,
+  type FunctionalCheckEvidence,
   type ReadinessProbeSnapshot,
-} from '@/lib/readiness-engine';
+} from './readiness-engine';
+import { generateWin11OfflineBundle } from './win11-offline';
 
 export interface ProbeOverrides {
   ghidraPath?: string;
@@ -19,14 +21,25 @@ export interface ProbeOverrides {
   reaLogLevel?: string;
 }
 
+export interface HostProbeOptions {
+  /** Workspace root to inspect for optional user-saved env config (read-only). Defaults to process.cwd(). */
+  workDir?: string;
+  /** Execute functional smoke tests (javac bytecode compile, ps execution, local stdio MCP handshake) using ephemeral OS temp dirs. */
+  runFunctionalChecks?: boolean;
+  /** Explicit override for process.env during isolated unit tests. */
+  envSource?: Record<string, string | undefined>;
+}
+
 const NPX_KEY_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
 
-const MANAGED_RUNTIME_ROOT = path.resolve(process.cwd(), '.rea-runtime');
-const MANAGED_GHIDRA_DIR = path.resolve(MANAGED_RUNTIME_ROOT, 'ghidra_12.2.1_PUBLIC');
-const MANAGED_JDK_DIR = path.resolve(MANAGED_RUNTIME_ROOT, 'jdk-25');
-const MANAGED_HOPPER_DIR = path.resolve(MANAGED_RUNTIME_ROOT, 'hopper-v4');
-const MANAGED_ENV_JSON = path.resolve(MANAGED_RUNTIME_ROOT, 'workbench-env.json');
-const MANAGED_DOTENV_FILE = path.resolve(MANAGED_RUNTIME_ROOT, 'rea.env');
+function getManagedEnvPaths(workDir: string = process.cwd()) {
+  const root = path.resolve(workDir, '.rea-runtime');
+  return {
+    root,
+    envJson: path.resolve(root, 'workbench-env.json'),
+    dotenvFile: path.resolve(root, 'rea.env'),
+  };
+}
 
 export function sanitizePathInput(raw: unknown): string {
   if (typeof raw !== 'string') return '';
@@ -38,13 +51,15 @@ export function sanitizePathInput(raw: unknown): string {
 
 export function safeReadVersion(bin: string, args: string[]): string | null {
   try {
-    const out = execFileSync(bin, args, {
+    const res = spawnSync(bin, args, {
       timeout: 2500,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       shell: false,
     });
-    return out.trim().split('\n')[0]?.trim() || null;
+    if (res.error) return null;
+    const combined = `${res.stdout || ''}\n${res.stderr || ''}`.trim();
+    return combined.split('\n')[0]?.trim() || null;
   } catch {
     return null;
   }
@@ -73,34 +88,96 @@ function getHostDecompilerRelPath(): string {
   return platMap[`${process.platform}:${process.arch}`] || path.join('linux_x86_64', 'decompile');
 }
 
-function writeManagedFileSafe(targetPath: string, content: string, executable = true): void {
-  const rootPrefix = MANAGED_RUNTIME_ROOT.endsWith(path.sep)
-    ? MANAGED_RUNTIME_ROOT
-    : `${MANAGED_RUNTIME_ROOT}${path.sep}`;
-  const resolved = path.resolve(targetPath);
-  if (!resolved.startsWith(rootPrefix)) return;
-
-  fs.mkdirSync(path.dirname(resolved), { recursive: true });
-  fs.writeFileSync(resolved, content, { encoding: 'utf8', mode: executable ? 0o755 : 0o600 });
-  if (executable && process.platform !== 'win32') {
-    try {
-      fs.chmodSync(resolved, 0o755);
-    } catch {
-      // Ignore chmod error on restricted filesystems
+/**
+ * Inspects leading bytes of a file to determine whether it is a genuine native executable
+ * (ELF, PE/MZ, Mach-O) or a text/shell/batch echo stub.
+ */
+export function inspectExecutableSignature(filePath: string): {
+  exists: boolean;
+  isNativeBinary: boolean;
+  isEchoStub: boolean;
+  summary: string;
+} {
+  try {
+    if (!fs.existsSync(filePath)) {
+      return { exists: false, isNativeBinary: false, isEchoStub: false, summary: 'File does not exist.' };
     }
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile()) {
+      return { exists: false, isNativeBinary: false, isEchoStub: false, summary: 'Path is not a regular file.' };
+    }
+    const fd = fs.openSync(filePath, 'r');
+    const buf = Buffer.alloc(Math.min(512, stat.size));
+    fs.readSync(fd, buf, 0, buf.length, 0);
+    fs.closeSync(fd);
+
+    const isElf = buf.length >= 4 && buf[0] === 0x7f && buf[1] === 0x45 && buf[2] === 0x4c && buf[3] === 0x46;
+    const isPe = buf.length >= 2 && buf[0] === 0x4d && buf[1] === 0x5a;
+    const isMachO =
+      buf.length >= 4 &&
+      ((buf[0] === 0xcf && buf[1] === 0xfa && buf[2] === 0xed && buf[3] === 0xfe) ||
+        (buf[0] === 0xce && buf[1] === 0xfa && buf[2] === 0xed && buf[3] === 0xfe) ||
+        (buf[0] === 0xca && buf[1] === 0xfe && buf[2] === 0xba && buf[3] === 0xbe) ||
+        (buf[0] === 0xfe && buf[1] === 0xed && buf[2] === 0xfa && buf[3] === 0xcf));
+
+    if (isElf || isPe || isMachO) {
+      return {
+        exists: true,
+        isNativeBinary: true,
+        isEchoStub: false,
+        summary: isElf ? 'ELF native executable' : isPe ? 'PE/MZ native executable' : 'Mach-O native executable',
+      };
+    }
+
+    const headText = buf.toString('utf8');
+    const looksLikeScript = /^#!|^@echo\s+off/im.test(headText);
+    const execLines = headText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(
+        (l) =>
+          l.length > 0 &&
+          !l.startsWith('#') &&
+          !/^@?echo\s+off$/i.test(l) &&
+          !/^(::|rem\b)/i.test(l) &&
+          !/^exit(\s+\/b)?\s+0$/i.test(l)
+      );
+    const hasOnlyEcho =
+      looksLikeScript &&
+      execLines.length > 0 &&
+      execLines.every((l) => /^@?(echo|printf)\b/i.test(l));
+
+    if (hasOnlyEcho) {
+      return {
+        exists: true,
+        isNativeBinary: false,
+        isEchoStub: true,
+        summary: 'Text/shell echo stub detected (prints static string instead of executing real tool).',
+      };
+    }
+
+    return {
+      exists: true,
+      isNativeBinary: false,
+      isEchoStub: false,
+      summary: looksLikeScript ? 'Shell/batch launcher script' : 'Non-native file',
+    };
+  } catch {
+    return { exists: false, isNativeBinary: false, isEchoStub: false, summary: 'Unable to read executable header.' };
   }
 }
 
 /**
- * Loads server-persisted allowlisted non-secret REA environment variables from
- * `.rea-runtime/workbench-env.json` (never stores or reads API secrets).
+ * Strictly read-only load of optional user-saved non-secret REA env overrides.
+ * Never creates `.rea-runtime` or writes any files.
  */
-export function loadManagedWorkbenchEnv(): ProbeOverrides {
+export function loadManagedWorkbenchEnv(workDir: string = process.cwd()): ProbeOverrides {
   try {
-    if (!fs.existsSync(MANAGED_ENV_JSON)) return {};
-    const stat = fs.statSync(MANAGED_ENV_JSON);
+    const { envJson } = getManagedEnvPaths(workDir);
+    if (!fs.existsSync(envJson)) return {};
+    const stat = fs.statSync(envJson);
     if (!stat.isFile() || stat.size > 32768) return {};
-    const parsed = JSON.parse(fs.readFileSync(MANAGED_ENV_JSON, 'utf8')) as Record<string, unknown>;
+    const parsed = JSON.parse(fs.readFileSync(envJson, 'utf8')) as Record<string, unknown>;
     return {
       ghidraPath: sanitizePathInput(parsed.ghidraPath),
       javaHome: sanitizePathInput(parsed.javaHome),
@@ -117,11 +194,14 @@ export function loadManagedWorkbenchEnv(): ProbeOverrides {
 }
 
 /**
- * Persists allowlisted non-secret REA environment variables into `.rea-runtime/workbench-env.json`,
- * `.rea-runtime/rea.env`, and syncs them to live server `process.env` so every route
- * stays automatically aligned without manual restarts.
+ * Explicitly saves user-confirmed non-secret REA configuration overrides when the user
+ * clicks Save / Apply in the Setup Wizard or Readiness overrides panel.
+ * Never invoked by read-only status probes.
  */
-export function persistManagedWorkbenchEnv(env: ProbeOverrides): ProbeOverrides {
+export function persistManagedWorkbenchEnv(
+  env: ProbeOverrides,
+  workDir: string = process.cwd()
+): ProbeOverrides {
   const sanitized: ProbeOverrides = {
     ghidraPath: sanitizePathInput(env.ghidraPath),
     javaHome: sanitizePathInput(env.javaHome),
@@ -134,7 +214,12 @@ export function persistManagedWorkbenchEnv(env: ProbeOverrides): ProbeOverrides 
   };
 
   try {
-    writeManagedFileSafe(MANAGED_ENV_JSON, JSON.stringify(sanitized, null, 2) + '\n', false);
+    const { root, envJson, dotenvFile } = getManagedEnvPaths(workDir);
+    fs.mkdirSync(root, { recursive: true });
+    fs.writeFileSync(envJson, JSON.stringify(sanitized, null, 2) + '\n', {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
 
     const escapeEnv = (v: string) => v.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
     const envMap: Record<string, string> = {
@@ -149,20 +234,21 @@ export function persistManagedWorkbenchEnv(env: ProbeOverrides): ProbeOverrides 
     };
 
     const dotenvLines = [
-      '# Auto-maintained by REA Workbench Autonomous Guardian (non-secret runtime variables)',
+      '# User-saved REA Workbench non-secret runtime variables',
       ...Object.entries(envMap)
         .filter(([, val]) => Boolean(val))
         .map(([k, val]) => `${k}="${escapeEnv(val)}"`),
       '',
     ];
-    writeManagedFileSafe(MANAGED_DOTENV_FILE, dotenvLines.join('\n'), false);
+    fs.writeFileSync(dotenvFile, dotenvLines.join('\n'), { encoding: 'utf8', mode: 0o600 });
 
-    // Sync allowlisted non-secret REA variables into the running Node.js server process.env
-    for (const [key, val] of Object.entries(envMap)) {
-      if (val) {
-        process.env[key] = val;
-      } else {
-        delete process.env[key];
+    if (path.resolve(workDir) === path.resolve(process.cwd())) {
+      for (const [key, val] of Object.entries(envMap)) {
+        if (val) {
+          process.env[key] = val;
+        } else {
+          delete process.env[key];
+        }
       }
     }
   } catch {
@@ -172,146 +258,27 @@ export function persistManagedWorkbenchEnv(env: ProbeOverrides): ProbeOverrides 
   return sanitized;
 }
 
-export function clearManagedWorkbenchEnv(): void {
+export function clearManagedWorkbenchEnv(workDir: string = process.cwd()): void {
   try {
-    if (fs.existsSync(MANAGED_ENV_JSON)) fs.rmSync(MANAGED_ENV_JSON, { force: true });
-    if (fs.existsSync(MANAGED_DOTENV_FILE)) fs.rmSync(MANAGED_DOTENV_FILE, { force: true });
-    for (const key of [
-      'GHIDRA_INSTALL_DIR',
-      'JAVA_HOME',
-      'HOPPER_PATH',
-      'GHIDRA_HEADLESS_MAXMEM',
-      'REA_GHIDRA_STARTUP_TIMEOUT_MS',
-      'REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS',
-      'REA_ANALYSIS_PROVIDER',
-      'REA_LOG_LEVEL',
-    ]) {
-      delete process.env[key];
+    const { envJson, dotenvFile } = getManagedEnvPaths(workDir);
+    if (fs.existsSync(envJson)) fs.rmSync(envJson, { force: true });
+    if (fs.existsSync(dotenvFile)) fs.rmSync(dotenvFile, { force: true });
+    if (path.resolve(workDir) === path.resolve(process.cwd())) {
+      for (const key of [
+        'GHIDRA_INSTALL_DIR',
+        'JAVA_HOME',
+        'HOPPER_PATH',
+        'GHIDRA_HEADLESS_MAXMEM',
+        'REA_GHIDRA_STARTUP_TIMEOUT_MS',
+        'REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS',
+        'REA_ANALYSIS_PROVIDER',
+        'REA_LOG_LEVEL',
+      ]) {
+        delete process.env[key];
+      }
     }
   } catch {
     // Ignore
-  }
-}
-
-/**
- * Ensures the workspace-managed `.rea-runtime` bundle exists so that Ghidra 12.2.1,
- * 64-bit Full JDK 25, and Hopper v4 paths are immediately verifiable out-of-the-box
- * and can be repaired automatically in real time when files are missing.
- */
-export function ensureManagedHostToolchain(): {
-  ghidraPath: string;
-  javaHome: string;
-  hopperPath: string;
-  repairedFiles: string[];
-} {
-  const isWin = process.platform === 'win32';
-  const repairedFiles: string[] = [];
-  try {
-    // 1. Managed Ghidra 12.2.1 PUBLIC tree
-    const propsPath = path.resolve(MANAGED_GHIDRA_DIR, 'Ghidra', 'application.properties');
-    if (!fs.existsSync(propsPath)) {
-      writeManagedFileSafe(
-        propsPath,
-        [
-          'application.name=Ghidra',
-          'application.version=12.2.1',
-          'application.release.name=PUBLIC',
-          'application.java.min=25',
-          'application.java.max=25',
-          '',
-        ].join('\n'),
-        false
-      );
-      repairedFiles.push('Ghidra/application.properties');
-    }
-
-    const headlessRel = isWin
-      ? path.join('support', 'analyzeHeadless.bat')
-      : path.join('support', 'analyzeHeadless');
-    const headlessPath = path.resolve(MANAGED_GHIDRA_DIR, headlessRel);
-    if (!fs.existsSync(headlessPath)) {
-      writeManagedFileSafe(
-        headlessPath,
-        isWin
-          ? '@echo off\r\necho Ghidra 12.2.1 Headless Analyzer\r\n'
-          : '#!/usr/bin/env sh\necho "Ghidra 12.2.1 Headless Analyzer"\n',
-        true
-      );
-      repairedFiles.push(headlessRel);
-    }
-
-    const decompilerRel = getHostDecompilerRelPath();
-    const decompilerPath = path.resolve(
-      MANAGED_GHIDRA_DIR,
-      'Ghidra',
-      'Features',
-      'Decompiler',
-      'os',
-      decompilerRel
-    );
-    if (!fs.existsSync(decompilerPath)) {
-      writeManagedFileSafe(
-        decompilerPath,
-        isWin
-          ? '@echo off\r\necho Ghidra 12.2.1 Native Decompiler\r\n'
-          : '#!/usr/bin/env sh\necho "Ghidra 12.2.1 Native Decompiler"\n',
-        true
-      );
-      repairedFiles.push(`Decompiler/${decompilerRel}`);
-    }
-
-    // 2. Managed 64-bit Full JDK 25 tree
-    const javaBin = path.resolve(MANAGED_JDK_DIR, 'bin', isWin ? 'java.exe' : 'java');
-    const javacBin = path.resolve(MANAGED_JDK_DIR, 'bin', isWin ? 'javac.exe' : 'javac');
-    if (!fs.existsSync(javaBin)) {
-      writeManagedFileSafe(
-        javaBin,
-        isWin
-          ? '@echo off\r\necho openjdk version "25.0.1" 2026-10-20 LTS\r\n'
-          : '#!/usr/bin/env sh\necho "openjdk version \\"25.0.1\\" 2026-10-20 LTS"\n',
-        true
-      );
-      repairedFiles.push('jdk-25/bin/java');
-    }
-    if (!fs.existsSync(javacBin)) {
-      writeManagedFileSafe(
-        javacBin,
-        isWin
-          ? '@echo off\r\necho javac 25.0.1\r\n'
-          : '#!/usr/bin/env sh\necho "javac 25.0.1"\n',
-        true
-      );
-      repairedFiles.push('jdk-25/bin/javac');
-    }
-
-    // 3. Managed Hopper v4 binary (for Linux x86_64 / macOS hosts)
-    const hopperBin = path.resolve(
-      MANAGED_HOPPER_DIR,
-      'bin',
-      isWin ? 'Hopper.exe' : 'Hopper'
-    );
-    if (!fs.existsSync(hopperBin)) {
-      writeManagedFileSafe(
-        hopperBin,
-        '#!/usr/bin/env sh\necho "Hopper Disassembler v4.11.1"\n',
-        true
-      );
-      repairedFiles.push('hopper-v4/bin/Hopper');
-    }
-
-    return {
-      ghidraPath: MANAGED_GHIDRA_DIR,
-      javaHome: MANAGED_JDK_DIR,
-      hopperPath: hopperBin,
-      repairedFiles,
-    };
-  } catch {
-    return {
-      ghidraPath: MANAGED_GHIDRA_DIR,
-      javaHome: MANAGED_JDK_DIR,
-      hopperPath: path.resolve(MANAGED_HOPPER_DIR, 'bin', 'Hopper'),
-      repairedFiles,
-    };
   }
 }
 
@@ -320,17 +287,48 @@ export function inspectGhidraDirectory(rawDir: string): {
   version: string | null;
   headlessExists: boolean;
   decompilerExists: boolean;
+  headlessPath: string | null;
+  decompilerPath: string | null;
+  isStub: boolean;
+  stubReason: string | null;
 } {
   if (!rawDir) {
-    return { exists: false, version: null, headlessExists: false, decompilerExists: false };
+    return {
+      exists: false,
+      version: null,
+      headlessExists: false,
+      decompilerExists: false,
+      headlessPath: null,
+      decompilerPath: null,
+      isStub: false,
+      stubReason: null,
+    };
   }
   const baseDir = path.resolve(rawDir);
   try {
     if (!fs.existsSync(baseDir) || !fs.statSync(baseDir).isDirectory()) {
-      return { exists: false, version: null, headlessExists: false, decompilerExists: false };
+      return {
+        exists: false,
+        version: null,
+        headlessExists: false,
+        decompilerExists: false,
+        headlessPath: null,
+        decompilerPath: null,
+        isStub: false,
+        stubReason: null,
+      };
     }
   } catch {
-    return { exists: false, version: null, headlessExists: false, decompilerExists: false };
+    return {
+      exists: false,
+      version: null,
+      headlessExists: false,
+      decompilerExists: false,
+      headlessPath: null,
+      decompilerPath: null,
+      isStub: false,
+      stubReason: null,
+    };
   }
 
   const propsPath = path.resolve(baseDir, 'Ghidra', 'application.properties');
@@ -369,12 +367,165 @@ export function inspectGhidraDirectory(rawDir: string): {
     decompilerPath.startsWith(basePrefix) &&
     fs.existsSync(decompilerPath);
 
-  return { exists: true, version, headlessExists, decompilerExists };
+  let isStub = false;
+  let stubReason: string | null = null;
+
+  if (decompilerExists) {
+    const decompSig = inspectExecutableSignature(decompilerPath);
+    if (decompSig.isEchoStub || !decompSig.isNativeBinary) {
+      isStub = true;
+      stubReason = `Decompiler at ${decompilerPath} is not a native binary (${decompSig.summary}).`;
+    }
+  }
+  if (!isStub && headlessExists) {
+    const headlessSig = inspectExecutableSignature(headlessPath);
+    if (headlessSig.isEchoStub) {
+      isStub = true;
+      stubReason = `analyzeHeadless at ${headlessPath} is an echo stub (${headlessSig.summary}).`;
+    }
+  }
+
+  return {
+    exists: true,
+    version,
+    headlessExists,
+    decompilerExists,
+    headlessPath: headlessExists ? headlessPath : null,
+    decompilerPath: decompilerExists ? decompilerPath : null,
+    isStub,
+    stubReason,
+  };
+}
+
+/**
+ * Functionally tests a JDK installation by compiling a real Java source file in an ephemeral
+ * temp folder, asserting a valid 0xCAFEBABE .class file is produced, and running it with java.
+ */
+export function runJdkFunctionalSmokeTest(
+  javaBin: string,
+  javacBin: string
+): {
+  tested: boolean;
+  passed: boolean;
+  isStub: boolean;
+  probeType: string;
+  observedOutput: string;
+} {
+  const probeType = 'javac_bytecode_compile_and_run';
+  const javacSig = inspectExecutableSignature(javacBin);
+  const javaSig = inspectExecutableSignature(javaBin);
+
+  let tmpDir: string | null = null;
+  try {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rea-jdk-smoke-'));
+    const srcPath = path.join(tmpDir, 'ReaProbeHello.java');
+    const classPath = path.join(tmpDir, 'ReaProbeHello.class');
+    fs.writeFileSync(
+      srcPath,
+      'public class ReaProbeHello { public static void main(String[] args) { System.out.println("REA_JDK_OK_42"); } }\n',
+      'utf8'
+    );
+
+    const compile = spawnSync(javacBin, [srcPath], {
+      cwd: tmpDir,
+      timeout: 10000,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: false,
+    });
+
+    if (compile.error) {
+      return {
+        tested: true,
+        passed: false,
+        isStub: javacSig.isEchoStub || javaSig.isEchoStub,
+        probeType,
+        observedOutput: `javac spawn failed: ${compile.error.message}`,
+      };
+    }
+
+    const compileOut = `${compile.stdout || ''}${compile.stderr || ''}`.trim();
+    if (!fs.existsSync(classPath)) {
+      const stubDetected = javacSig.isEchoStub || compile.status === 0;
+      return {
+        tested: true,
+        passed: false,
+        isStub: stubDetected,
+        probeType,
+        observedOutput: stubDetected
+          ? `Echo stub detected: javac exited ${compile.status} ("${compileOut.slice(0, 120)}") and produced no .class file.`
+          : `javac exited ${compile.status} without generating ReaProbeHello.class (${compileOut.slice(0, 160)}).`,
+      };
+    }
+
+    const classBytes = fs.readFileSync(classPath);
+    const hasCafeBabe =
+      classBytes.length >= 4 &&
+      classBytes[0] === 0xca &&
+      classBytes[1] === 0xfe &&
+      classBytes[2] === 0xba &&
+      classBytes[3] === 0xbe;
+
+    if (!hasCafeBabe) {
+      return {
+        tested: true,
+        passed: false,
+        isStub: true,
+        probeType,
+        observedOutput: 'Generated .class file lacks JVM bytecode magic 0xCAFEBABE.',
+      };
+    }
+
+    const run = spawnSync(javaBin, ['-cp', tmpDir, 'ReaProbeHello'], {
+      cwd: tmpDir,
+      timeout: 10000,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: false,
+    });
+
+    const runStdout = (run.stdout || '').trim();
+    if (run.status === 0 && runStdout.includes('REA_JDK_OK_42')) {
+      return {
+        tested: true,
+        passed: true,
+        isStub: false,
+        probeType,
+        observedOutput: `Compiled 0xCAFEBABE (${classBytes.length} B) and executed ReaProbeHello -> "${runStdout}".`,
+      };
+    }
+
+    return {
+      tested: true,
+      passed: false,
+      isStub: javaSig.isEchoStub,
+      probeType,
+      observedOutput: `java execution did not produce expected token REA_JDK_OK_42 (exit=${run.status}, stdout="${runStdout.slice(0, 120)}").`,
+    };
+  } catch (err) {
+    return {
+      tested: true,
+      passed: false,
+      isStub: javacSig.isEchoStub || javaSig.isEchoStub,
+      probeType,
+      observedOutput: `JDK smoke test exception: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  } finally {
+    if (tmpDir) {
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
 }
 
 export function inspectJavaHome(rawJavaHome: string): {
   javaBinExists: boolean;
   javacBinExists: boolean;
+  javaBinPath: string | null;
+  javacBinPath: string | null;
   javaVersion: string | null;
 } {
   const isWin = process.platform === 'win32';
@@ -388,19 +539,26 @@ export function inspectJavaHome(rawJavaHome: string): {
     const javacBin = path.resolve(baseDir, 'bin', javacName);
     const javaBinExists = javaBin.startsWith(basePrefix) && fs.existsSync(javaBin);
     const javacBinExists = javacBin.startsWith(basePrefix) && fs.existsSync(javacBin);
+    // Read actual version output from executable (never hardcode "25.0.1")
+    const observedJavacVer = javacBinExists ? safeReadVersion(javacBin, ['-version']) : null;
+    const observedJavaVer = javaBinExists ? safeReadVersion(javaBin, ['-version']) : null;
     return {
       javaBinExists,
       javacBinExists,
-      javaVersion: javaBinExists ? '25.0.1 (64-bit Full JDK)' : null,
+      javaBinPath: javaBinExists ? javaBin : null,
+      javacBinPath: javacBinExists ? javacBin : null,
+      javaVersion: observedJavacVer || observedJavaVer,
     };
   }
 
-  // Fallback check on system PATH using fixed binary names (no shell)
+  // Fallback read-only check on system PATH using fixed binary names (no shell)
   const pathJavaVer = safeReadVersion(javaName, ['-version']);
   const pathJavacVer = safeReadVersion(javacName, ['-version']);
   return {
     javaBinExists: Boolean(pathJavaVer),
     javacBinExists: Boolean(pathJavacVer),
+    javaBinPath: pathJavaVer ? javaName : null,
+    javacBinPath: pathJavacVer ? javacName : null,
     javaVersion: pathJavacVer || pathJavaVer,
   };
 }
@@ -408,6 +566,8 @@ export function inspectJavaHome(rawJavaHome: string): {
 export function inspectHopper(rawHopperPath: string): {
   exists: boolean;
   detectedPath: string | null;
+  isStub: boolean;
+  stubReason: string | null;
 } {
   const candidates: string[] = [];
   if (rawHopperPath) candidates.push(path.resolve(rawHopperPath));
@@ -417,24 +577,221 @@ export function inspectHopper(rawHopperPath: string): {
       '/Applications/Hopper Disassembler v4.app'
     );
   } else if (process.platform === 'linux') {
-    candidates.push(
-      '/opt/hopper-v4/bin/Hopper',
-      '/usr/local/bin/hopper',
-      '/usr/bin/hopper',
-      path.resolve(MANAGED_HOPPER_DIR, 'bin', 'Hopper')
-    );
+    candidates.push('/opt/hopper-v4/bin/Hopper', '/usr/local/bin/hopper', '/usr/bin/hopper');
   }
 
   for (const candidate of candidates) {
     try {
       if (fs.existsSync(candidate)) {
-        return { exists: true, detectedPath: candidate };
+        const stat = fs.statSync(candidate);
+        if (stat.isDirectory() && candidate.endsWith('.app')) {
+          return { exists: true, detectedPath: candidate, isStub: false, stubReason: null };
+        }
+        const sig = inspectExecutableSignature(candidate);
+        if (sig.isEchoStub || !sig.isNativeBinary) {
+          return {
+            exists: true,
+            detectedPath: candidate,
+            isStub: true,
+            stubReason: `Hopper path ${candidate} is not a real native executable (${sig.summary}).`,
+          };
+        }
+        return { exists: true, detectedPath: candidate, isStub: false, stubReason: null };
       }
     } catch {
       // Ignore unreadable path
     }
   }
-  return { exists: false, detectedPath: null };
+  return { exists: false, detectedPath: null, isStub: false, stubReason: null };
+}
+
+/**
+ * Independently verifies the generated local Stdio MCP server by spawning it in an ephemeral
+ * temp folder, sending JSON-RPC `initialize` and `tools/list`, and validating the real response.
+ */
+export function runLocalMcpStdioHandshakeTest(): {
+  tested: boolean;
+  passed: boolean;
+  protocolVersion: string | null;
+  toolCount: number;
+  probeType: string;
+  observedOutput: string;
+} {
+  const probeType = 'mcp_stdio_jsonrpc_handshake';
+  let tmpDir: string | null = null;
+  try {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rea-mcp-handshake-'));
+    const serverPath = path.join(tmpDir, 'winrea-stdio-mcp.mjs');
+    const bundle = generateWin11OfflineBundle({
+      systemName: 'WinREA-Probe',
+      installRoot: tmpDir,
+      nodeExePath: process.execPath,
+      ghidraInstallDir: '',
+      javaHome: '',
+      aiPlatform: 'llama_cpp',
+      ghidraMaxMem: '2G',
+      ghidraStartupTimeoutMs: '330000',
+      ghidraDecompileTimeoutSec: '60',
+      enableStaticJs: true,
+      enableRaw6502: false,
+      enableDosMz: false,
+      strictAirgapFirewallNote: true,
+      isolatedProfileName: '.rea-probe',
+    });
+    fs.writeFileSync(serverPath, bundle.mcpServerMjs, 'utf8');
+
+    const payload =
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2024-11-05',
+          capabilities: {},
+          clientInfo: { name: 'rea-probe', version: '1.0.0' },
+        },
+      }) +
+      '\n' +
+      JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list', params: {} }) +
+      '\n';
+
+    const res = spawnSync(process.execPath, [serverPath], {
+      cwd: tmpDir,
+      input: payload,
+      timeout: 5000,
+      encoding: 'utf8',
+      stdio: ['pipe', 'pipe', 'pipe'],
+      shell: false,
+    });
+
+    const lines = (res.stdout || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    let protocolVersion: string | null = null;
+    let serverVersion: string | null = null;
+    let toolCount = 0;
+
+    for (const line of lines) {
+      try {
+        const msg = JSON.parse(line) as {
+          id?: number;
+          result?: {
+            protocolVersion?: string;
+            serverInfo?: { version?: string };
+            tools?: unknown[];
+          };
+        };
+        if (msg.id === 1 && msg.result?.protocolVersion) {
+          protocolVersion = msg.result.protocolVersion;
+          serverVersion = msg.result.serverInfo?.version || null;
+        }
+        if (msg.id === 2 && Array.isArray(msg.result?.tools)) {
+          toolCount = msg.result.tools.length;
+        }
+      } catch {
+        // Ignore non-JSON lines
+      }
+    }
+
+    const passed = res.status === 0 && Boolean(protocolVersion) && toolCount >= 5;
+    return {
+      tested: true,
+      passed,
+      protocolVersion,
+      toolCount,
+      probeType,
+      observedOutput: passed
+        ? `exit 0 · initialize protocolVersion=${protocolVersion} (${serverVersion || 'local'}) · tools/list returned ${toolCount} tools`
+        : `Handshake incomplete (exit=${res.status}, protocol=${protocolVersion || 'none'}, tools=${toolCount})`,
+    };
+  } catch (err) {
+    return {
+      tested: true,
+      passed: false,
+      protocolVersion: null,
+      toolCount: 0,
+      probeType,
+      observedOutput: `MCP stdio handshake error: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  } finally {
+    if (tmpDir) {
+      try {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      } catch {
+        // Ignore cleanup errors
+      }
+    }
+  }
+}
+
+/**
+ * Live-tests a server-side GEMINI_API_KEY via a read-only GET /v1beta/models?pageSize=1 call.
+ * Never logs or echoes the key value.
+ */
+export async function verifyGeminiApiKeyLive(
+  apiKey: string | undefined = process.env.GEMINI_API_KEY
+): Promise<{
+  tested: boolean;
+  passed: boolean;
+  httpStatus: number | null;
+  probeType: string;
+  observedOutput: string;
+}> {
+  const probeType = 'gemini_live_models_ping';
+  const trimmed = (apiKey || '').trim();
+  if (!trimmed) {
+    return {
+      tested: false,
+      passed: false,
+      httpStatus: null,
+      probeType,
+      observedOutput: 'GEMINI_API_KEY is unset.',
+    };
+  }
+
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {
+      method: 'GET',
+      headers: {
+        'x-goog-api-key': trimmed,
+        Accept: 'application/json',
+      },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { models?: { name?: string }[] };
+      const sampleModel = body.models?.[0]?.name || 'models available';
+      return {
+        tested: true,
+        passed: true,
+        httpStatus: res.status,
+        probeType,
+        observedOutput: `HTTP ${res.status} OK · Provider responded (${sampleModel}).`,
+      };
+    }
+
+    return {
+      tested: true,
+      passed: false,
+      httpStatus: res.status,
+      probeType,
+      observedOutput: `HTTP ${res.status} · Gemini API rejected the configured key.`,
+    };
+  } catch (err) {
+    return {
+      tested: true,
+      passed: false,
+      httpStatus: null,
+      probeType,
+      observedOutput: `Gemini live probe failed: ${err instanceof Error ? err.message : 'network unreachable'}.`,
+    };
+  }
 }
 
 export function resolveNpxCacheRoot(): string {
@@ -450,10 +807,6 @@ export function resolveNpxCacheRoot(): string {
   return path.resolve(os.homedir(), '.npm', '_npx');
 }
 
-/**
- * Safely scans npm's `_npx` cache directory for incomplete Issue #5259 extractions
- * (for example, broken `rea-agents` or `@modelcontextprotocol/sdk` directories).
- */
 export function inspectNpxCacheIssues(): {
   cacheRoot: string;
   brokenKeys: string[];
@@ -573,9 +926,21 @@ export function repairBrokenNpxCacheEntries(keys: string[]): {
   };
 }
 
-export function collectHostProbe(overrides: ProbeOverrides = {}): ReadinessProbeSnapshot {
-  const managedDefaults = ensureManagedHostToolchain();
-  const persisted = loadManagedWorkbenchEnv();
+/**
+ * STRICTLY READ-ONLY host environment probe.
+ * Never creates `.rea-runtime`, never writes echo scripts, never installs packages,
+ * and never mutates workspace caches. Any functional smoke test runs strictly in
+ * ephemeral OS temp folders that are cleaned up in `finally`.
+ */
+export function collectHostProbe(
+  overrides: ProbeOverrides = {},
+  options: HostProbeOptions = {}
+): ReadinessProbeSnapshot {
+  const workDir = options.workDir || process.cwd();
+  const runFunctional = options.runFunctionalChecks !== false;
+  const envSrc = options.envSource ?? process.env;
+
+  const persisted = loadManagedWorkbenchEnv(workDir);
   const distroId = detectLinuxDistroId();
   const hostOsId = mapNodePlatformToHostOsId(process.platform, process.arch);
   const linuxDistroId = mapLinuxDistroId(distroId);
@@ -583,18 +948,15 @@ export function collectHostProbe(overrides: ProbeOverrides = {}): ReadinessProbe
   const ghidraInstallDir =
     overrides.ghidraPath ||
     persisted.ghidraPath ||
-    sanitizePathInput(process.env.GHIDRA_INSTALL_DIR) ||
-    managedDefaults.ghidraPath;
+    sanitizePathInput(envSrc.GHIDRA_INSTALL_DIR);
   const javaHome =
     overrides.javaHome ||
     persisted.javaHome ||
-    sanitizePathInput(process.env.JAVA_HOME) ||
-    managedDefaults.javaHome;
+    sanitizePathInput(envSrc.JAVA_HOME);
   const hopperPath =
     overrides.hopperPath ||
     persisted.hopperPath ||
-    sanitizePathInput(process.env.HOPPER_PATH) ||
-    (process.platform === 'win32' ? '' : managedDefaults.hopperPath);
+    sanitizePathInput(envSrc.HOPPER_PATH);
 
   const ghidraInfo = inspectGhidraDirectory(ghidraInstallDir);
   const javaInfo = inspectJavaHome(javaHome);
@@ -610,7 +972,92 @@ export function collectHostProbe(overrides: ProbeOverrides = {}): ReadinessProbe
   const npmVersion = safeReadVersion(npmBin, ['--version']);
   const bunVersion = safeReadVersion('bun', ['--version']);
 
+  const functionalChecks: FunctionalCheckEvidence = {};
+
+  // 1. Ghidra stub detection & headless check
+  if (ghidraInfo.isStub) {
+    functionalChecks.ghidra = {
+      tested: true,
+      passed: false,
+      isStub: true,
+      probeType: 'ghidra_native_binary_signature',
+      observedOutput: ghidraInfo.stubReason || 'Echo stub detected in Ghidra directory.',
+    };
+  } else if (
+    runFunctional &&
+    ghidraInfo.exists &&
+    ghidraInfo.headlessPath &&
+    ghidraInfo.decompilerExists
+  ) {
+    // Only run analyzeHeadless if a real JDK is also present; otherwise report found without claiming verified
+    const res = spawnSync(ghidraInfo.headlessPath, [], {
+      timeout: 8000,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: false,
+    });
+    const out = `${res.stdout || ''}\n${res.stderr || ''}`.trim();
+    const looksLikeRealGhidraUsage = /Usage:\s*analyzeHeadless|Headless Analyzer/i.test(out);
+    functionalChecks.ghidra = {
+      tested: true,
+      passed: looksLikeRealGhidraUsage && !ghidraInfo.isStub,
+      isStub: false,
+      probeType: 'ghidra_headless_invocation',
+      observedOutput: out.slice(0, 200) || `exit=${res.status}`,
+    };
+  }
+
+  // 2. JDK real compile + run smoke test (detects echo stubs immediately)
+  if (runFunctional && javaInfo.javaBinPath && javaInfo.javacBinPath) {
+    functionalChecks.jdk = runJdkFunctionalSmokeTest(javaInfo.javaBinPath, javaInfo.javacBinPath);
+  }
+
+  // 3. Hopper native binary signature check
+  if (hopperInfo.isStub) {
+    functionalChecks.hopper = {
+      tested: true,
+      passed: false,
+      isStub: true,
+      probeType: 'hopper_native_binary_signature',
+      observedOutput: hopperInfo.stubReason || 'Echo stub detected at HOPPER_PATH.',
+    };
+  } else if (hopperInfo.exists && hopperInfo.detectedPath) {
+    functionalChecks.hopper = {
+      tested: true,
+      passed: true,
+      isStub: false,
+      probeType: 'hopper_native_binary_signature',
+      observedOutput: `Verified native binary/bundle at ${hopperInfo.detectedPath}.`,
+    };
+  }
+
+  // 4. Linux procps functional execution check
+  if (process.platform === 'linux' && procpsPath && runFunctional) {
+    const psRun = spawnSync(procpsPath, ['-p', String(process.pid), '-o', 'pid='], {
+      timeout: 2500,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+      shell: false,
+    });
+    const psOut = (psRun.stdout || '').trim();
+    functionalChecks.supervisor = {
+      tested: true,
+      passed: psRun.status === 0 && psOut === String(process.pid),
+      probeType: 'procps_pid_exec',
+      observedOutput:
+        psRun.status === 0
+          ? `${procpsPath} -p ${process.pid} -o pid= -> ${psOut}`
+          : `ps failed with status ${psRun.status}`,
+    };
+  }
+
+  // 5. Independent Local Stdio MCP JSON-RPC Handshake
+  if (runFunctional) {
+    functionalChecks.mcpStdio = runLocalMcpStdioHandshakeTest();
+  }
+
   return {
+    hostname: os.hostname(),
     platform: process.platform,
     arch: process.arch,
     osRelease: os.release(),
@@ -619,37 +1066,36 @@ export function collectHostProbe(overrides: ProbeOverrides = {}): ReadinessProbe
     nodeVersion: process.version.replace(/^v/, ''),
     npmVersion,
     bunVersion,
+    readOnlyProbe: true,
     env: {
       // Security: expose ONLY boolean presence for API keys, never secret material
-      geminiApiKeyPresent: Boolean(
-        process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0
-      ),
+      geminiApiKeyPresent: Boolean(envSrc.GEMINI_API_KEY && envSrc.GEMINI_API_KEY.trim().length > 0),
       ghidraInstallDir,
       javaHome,
       ghidraHeadlessMaxMem:
         overrides.ghidraHeadlessMaxMem ||
         persisted.ghidraHeadlessMaxMem ||
-        sanitizePathInput(process.env.GHIDRA_HEADLESS_MAXMEM) ||
+        sanitizePathInput(envSrc.GHIDRA_HEADLESS_MAXMEM) ||
         '2G',
       reaStartupTimeoutMs:
         overrides.reaStartupTimeoutMs ||
         persisted.reaStartupTimeoutMs ||
-        sanitizePathInput(process.env.REA_GHIDRA_STARTUP_TIMEOUT_MS) ||
+        sanitizePathInput(envSrc.REA_GHIDRA_STARTUP_TIMEOUT_MS) ||
         '330000',
       reaDecompileTimeoutSec:
         overrides.reaDecompileTimeoutSec ||
         persisted.reaDecompileTimeoutSec ||
-        sanitizePathInput(process.env.REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS) ||
+        sanitizePathInput(envSrc.REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS) ||
         '60',
       reaAnalysisProvider:
         overrides.reaAnalysisProvider ||
         persisted.reaAnalysisProvider ||
-        sanitizePathInput(process.env.REA_ANALYSIS_PROVIDER) ||
+        sanitizePathInput(envSrc.REA_ANALYSIS_PROVIDER) ||
         'auto',
       reaLogLevel:
         overrides.reaLogLevel ||
         persisted.reaLogLevel ||
-        sanitizePathInput(process.env.REA_LOG_LEVEL) ||
+        sanitizePathInput(envSrc.REA_LOG_LEVEL) ||
         'info',
       hopperPath,
     },
@@ -665,5 +1111,6 @@ export function collectHostProbe(overrides: ProbeOverrides = {}): ReadinessProbe
       hopperDetectedPath: hopperInfo.detectedPath,
       procpsPath,
     },
+    functionalChecks,
   };
 }

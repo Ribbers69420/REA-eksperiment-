@@ -44,11 +44,18 @@ type RepoSubTab = 'overview' | 'targets' | 'tools_workflows' | 'docs_skills';
 
 interface LoadedDocState {
   path: string;
-  source: 'github_live' | 'offline_fallback';
+  revision: string;
+  source: 'github_pinned_tag' | 'missing_original';
+  provenance: 'verified_original_github_tag' | 'missing_original_on_disk';
+  originalAvailable: boolean;
+  originalSha256: string | null;
+  originalByteLength: number | null;
   githubUrl: string;
-  content: string;
+  content: string | null;
+  companionGuide?: string;
   byteLength: number;
   truncated: boolean;
+  httpStatus?: number;
 }
 
 interface ReaRepoExplorerViewProps {
@@ -97,11 +104,14 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
     try {
       const res = await fetch(`/api/rea-docs?path=${encodeURIComponent(repoPath)}`);
       const data = await res.json();
-      if (!res.ok) {
+      if (res.status === 404 && data?.provenance === 'missing_original_on_disk') {
+        setLoadedDoc({ ...(data as LoadedDocState), httpStatus: res.status });
+        setDocError(null);
+      } else if (!res.ok) {
         setDocError(data?.error || 'Could not load document.');
         setLoadedDoc(null);
       } else {
-        setLoadedDoc(data as LoadedDocState);
+        setLoadedDoc({ ...(data as LoadedDocState), httpStatus: res.status });
       }
     } catch (err) {
       setDocError(err instanceof Error ? err.message : 'Network error loading document.');
@@ -957,14 +967,23 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
           {/* Right Live Official Document Reader */}
           <section className="xl:col-span-8 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800/80">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                   <Code2 className="w-3.5 h-3.5 shrink-0" />
                   <span className="font-mono truncate">{activeDocPath}</span>
                   {loadedDoc && (
                     <>
                       <span aria-hidden="true">·</span>
-                      <span>{loadedDoc.source === 'github_live' ? 'Live from GitHub' : 'Offline Fallback'}</span>
+                      {loadedDoc.originalAvailable ? (
+                        <span className="px-2 py-0.5 text-[11px] font-medium rounded border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800">
+                          Verified Original ({loadedDoc.revision})
+                          {loadedDoc.originalSha256 ? ` · SHA-256 ${loadedDoc.originalSha256.slice(0, 12)}…` : ''}
+                        </span>
+                      ) : (
+                        <span className="px-2 py-0.5 text-[11px] font-medium rounded border bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800">
+                          Original Not Bundled (HTTP {loadedDoc.httpStatus} at {loadedDoc.revision})
+                        </span>
+                      )}
                       <span aria-hidden="true">·</span>
                       <span className="font-mono tabular-nums">{(loadedDoc.byteLength / 1024).toFixed(1)} KB</span>
                     </>
@@ -972,23 +991,29 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {loadedDoc && (
+                {loadedDoc && (loadedDoc.content || loadedDoc.companionGuide) && (
                   <button
                     type="button"
-                    onClick={() => void handleCopyText('doc_md', loadedDoc.content, activeDocPath)}
+                    onClick={() =>
+                      void handleCopyText(
+                        'doc_md',
+                        loadedDoc.content ?? loadedDoc.companionGuide ?? '',
+                        activeDocPath
+                      )
+                    }
                     className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded transition-colors"
                   >
                     {copiedKey === 'doc_md' ? <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    Copy Markdown
+                    {loadedDoc.originalAvailable ? 'Copy Original Markdown' : 'Copy Companion Note'}
                   </button>
                 )}
                 <a
-                  href={`${REA_REPO_META.githubUrl}/blob/main/${activeDocPath}`}
+                  href={`${REA_REPO_META.githubUrl}/blob/rea-agents-${REA_REPO_META.version}/${activeDocPath}`}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded transition-colors"
                 >
-                  Open on GitHub
+                  Open Pinned Tag on GitHub
                   <ExternalLink className="w-3 h-3" />
                 </a>
               </div>
@@ -997,7 +1022,7 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
             {docLoading ? (
               <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                Loading official morluto/rea document...
+                Loading pinned morluto/rea ({`rea-agents-${REA_REPO_META.version}`}) document...
               </div>
             ) : docError ? (
               <div
@@ -1007,23 +1032,38 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
                 {docError}
               </div>
             ) : loadedDoc ? (
-              <div className="min-w-0 max-w-full break-words space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed [&_h1]:text-lg [&_h1]:font-semibold [&_h1]:text-slate-900 dark:[&_h1]:text-slate-100 [&_h1]:mb-2 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-slate-900 dark:[&_h2]:text-slate-100 [&_h2]:mt-5 [&_h2]:mb-1.5 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-slate-900 dark:[&_h3]:text-slate-100 [&_h3]:mt-4 [&_h3]:mb-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1 [&_pre]:overflow-x-auto [&_pre]:max-w-full [&_pre]:p-3.5 [&_pre]:rounded-md [&_pre]:bg-slate-900 dark:[&_pre]:bg-slate-950 [&_pre]:border [&_pre]:border-slate-800 [&_pre]:text-slate-100 [&_pre]:font-mono [&_pre]:text-xs [&_code]:font-mono [&_code]:text-xs [&_code]:break-words [&_pre_code]:break-normal [&_a]:text-blue-700 dark:[&_a]:text-blue-400 [&_a]:underline [&_table]:w-full [&_table]:text-xs [&_table]:border-collapse [&_th]:text-left [&_th]:p-2 [&_th]:border [&_th]:border-slate-200 dark:[&_th]:border-slate-700 [&_td]:p-2 [&_td]:border [&_td]:border-slate-200 dark:[&_td]:border-slate-700">
-                <Markdown
-                  components={{
-                    a: ({ href, children }) => (
-                      <a
-                        href={href && /^https?:\/\//i.test(href) ? href : undefined}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {children}
-                      </a>
-                    ),
-                    img: () => null,
-                  }}
-                >
-                  {loadedDoc.content}
-                </Markdown>
+              <div className="space-y-4">
+                {!loadedDoc.originalAvailable && (
+                  <div
+                    role="status"
+                    className="p-3.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200 space-y-1"
+                  >
+                    <div className="font-semibold">
+                      Original upstream file is not bundled locally (HTTP {loadedDoc.httpStatus} for {loadedDoc.revision})
+                    </div>
+                    <p className="text-[11px] text-amber-800 dark:text-amber-300 leading-relaxed">
+                      Showing generated workbench companion summary below instead of claiming original upstream markdown is present.
+                    </p>
+                  </div>
+                )}
+                <div className="min-w-0 max-w-full break-words space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed [&_h1]:text-lg [&_h1]:font-semibold [&_h1]:text-slate-900 dark:[&_h1]:text-slate-100 [&_h1]:mb-2 [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-slate-900 dark:[&_h2]:text-slate-100 [&_h2]:mt-5 [&_h2]:mb-1.5 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-slate-900 dark:[&_h3]:text-slate-100 [&_h3]:mt-4 [&_h3]:mb-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1 [&_pre]:overflow-x-auto [&_pre]:max-w-full [&_pre]:p-3.5 [&_pre]:rounded-md [&_pre]:bg-slate-900 dark:[&_pre]:bg-slate-950 [&_pre]:border [&_pre]:border-slate-800 [&_pre]:text-slate-100 [&_pre]:font-mono [&_pre]:text-xs [&_code]:font-mono [&_code]:text-xs [&_code]:break-words [&_pre_code]:break-normal [&_a]:text-blue-700 dark:[&_a]:text-blue-400 [&_a]:underline [&_table]:w-full [&_table]:text-xs [&_table]:border-collapse [&_th]:text-left [&_th]:p-2 [&_th]:border [&_th]:border-slate-200 dark:[&_th]:border-slate-700 [&_td]:p-2 [&_td]:border [&_td]:border-slate-200 dark:[&_td]:border-slate-700">
+                  <Markdown
+                    components={{
+                      a: ({ href, children }) => (
+                        <a
+                          href={href && /^https?:\/\//i.test(href) ? href : undefined}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {children}
+                        </a>
+                      ),
+                      img: () => null,
+                    }}
+                  >
+                    {loadedDoc.content ?? loadedDoc.companionGuide ?? ''}
+                  </Markdown>
+                </div>
               </div>
             ) : null}
           </section>

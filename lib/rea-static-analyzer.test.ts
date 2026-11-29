@@ -55,14 +55,21 @@ test('inspectBinaryHeaderBytes accurately classifies all 8 built-in specimens an
   };
 
   for (const spec of BINARY_SPECIMENS) {
+    const rawBytes = hexStringToBytes(spec.hexBytes);
     const res = inspectBinaryHeaderBytes({
       fileName: spec.fileName,
-      bytes: hexStringToBytes(spec.hexBytes),
+      bytes: rawBytes,
     });
     assert.equal(res.formatId, expectedFormats[spec.id], `Mismatch for ${spec.id}`);
     assert.ok(res.hexPreviewLines.length >= 1);
     assert.ok(res.recommendedCli.includes('rea '));
+    assert.match(res.sha256, /^[0-9a-f]{64}$/);
+    assert.equal(res.sha256Scope, 'full_file');
+    assert.equal(res.originalFileSizeBytes, rawBytes.byteLength);
+    assert.equal(res.inspectedBytesCount, rawBytes.byteLength);
+    assert.equal(res.isPartialWindowInspected, false);
     assert.match(res.evidence_id, /^ev_[0-9a-f]{24}$/);
+    assert.match(res.legacy_evidence_id_v1, /^ev_[0-9a-f]{24}$/);
   }
 });
 

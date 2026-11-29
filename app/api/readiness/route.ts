@@ -5,18 +5,28 @@ import {
   collectHostProbe,
   persistManagedWorkbenchEnv,
   sanitizePathInput,
+  verifyGeminiApiKeyLive,
   type ProbeOverrides,
 } from '@/lib/host-probe';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+/**
+ * Strictly read-only host readiness & attestation probe.
+ * Never creates `.rea-runtime`, never writes echo stubs, never mutates caches.
+ */
 export async function GET() {
-  const snapshot = collectHostProbe();
+  const snapshot = collectHostProbe({}, { runFunctionalChecks: true });
   const report = buildReadinessReport(snapshot);
   return NextResponse.json(report, { status: 200 });
 }
 
+/**
+ * Supports read-only probing with optional user-entered path overrides, explicit
+ * live Gemini provider testing (`verifyGeminiLive: true`), and opt-in persistence
+ * ONLY when `persist === true` (never by default).
+ */
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
@@ -35,9 +45,18 @@ export async function POST(req: NextRequest) {
       reaLogLevel: sanitizePathInput(body?.reaLogLevel),
     };
 
-    const snapshot = collectHostProbe(overrides);
+    const snapshot = collectHostProbe(overrides, { runFunctionalChecks: true });
 
-    if (body?.persist !== false) {
+    if (body?.verifyGeminiLive === true) {
+      const liveCheck = await verifyGeminiApiKeyLive();
+      snapshot.functionalChecks = {
+        ...(snapshot.functionalChecks || {}),
+        geminiApi: liveCheck,
+      };
+    }
+
+    // Opt-in persistence ONLY — probing and testing never write `.rea-runtime`
+    if (body?.persist === true) {
       persistManagedWorkbenchEnv({
         ghidraPath: snapshot.env.ghidraInstallDir,
         javaHome: snapshot.env.javaHome,

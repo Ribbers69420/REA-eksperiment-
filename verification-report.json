@@ -1,0 +1,97 @@
+{
+  "schema": "rea.milestone1_verification_log.v1",
+  "startedAt": "2026-11-29T11:55:30.426Z",
+  "completedAt": "2026-11-29T11:55:35.111Z",
+  "measuredHost": {
+    "hostname": "localhost",
+    "platform": "linux",
+    "arch": "x64",
+    "osRelease": "4.19.0-gvisor",
+    "nodeVersion": "v22.23.5"
+  },
+  "hostReadinessScore": 50,
+  "hostReadinessStatus": "warning",
+  "summary": {
+    "passed": 6,
+    "failed": 0,
+    "skipped": 4,
+    "total": 10
+  },
+  "items": [
+    {
+      "id": "unit_test_suite",
+      "label": "Locked TypeScript Unit & Regression Suite (npm test)",
+      "status": "passed",
+      "command": "npm test",
+      "reason": "All unit and regression tests exited 0.",
+      "outputSha256": "a7c11fe7cf2edcaee422d501e8603756cc54c3193fd466dca4f1bc3813799df5"
+    },
+    {
+      "id": "clean_host_read_only_probe",
+      "label": "Clean-Host Read-Only Probe & Honest Missing/Unverified Reporting",
+      "status": "passed",
+      "reason": "No .rea-runtime created; score=37%, ghidra=missing, gemini_api=configured.",
+      "outputSha256": "0f51babf61b11dc0b73d1891332ce6b0155e2510139ffd77c346ca417d833d38"
+    },
+    {
+      "id": "echo_stub_rejection",
+      "label": "Echo-Stub Toolchain Rejection (Ghidra & javac bytecode smoke test)",
+      "status": "passed",
+      "reason": "Echo stubs rejected cleanly: ghidra=failed, jdk=failed, jdkSmoke=Echo stub detected: javac exited 0 (\"javac 25.0.1\") and produced no .class file.."
+    },
+    {
+      "id": "sha256_cross_verification",
+      "label": "Full-File FIPS 180-4 SHA-256 Cross-Verification (4,097 B & 70,000 B vs Node crypto)",
+      "status": "passed",
+      "reason": "Pure-TS streaming SHA-256 matches Node crypto.createHash(\"sha256\") bit-for-bit.",
+      "inputSha256": "b587fa297299ce9c602e58292b51379402bf7b1074f6b18679c2fb871c917ca8",
+      "outputSha256": "3fae6cd00ea49012b46e80fd800c29af9d7757fc41c2586dee0a05b5244f382a",
+      "details": {
+        "buf4097A_sha256": "b587fa297299ce9c602e58292b51379402bf7b1074f6b18679c2fb871c917ca8",
+        "buf4097B_sha256": "d68e9b6ca6ef568622005e43007475e22f47e488041fb1afb2c0cfaa7fec673b",
+        "buf70kA_sha256": "3fae6cd00ea49012b46e80fd800c29af9d7757fc41c2586dee0a05b5244f382a",
+        "buf70kB_sha256": "8dddeacfdea3e453f3380f5c7f1630e24608e780ddb7ad9c8f0ca0a7462331fe"
+      }
+    },
+    {
+      "id": "local_mcp_stdio_handshake",
+      "label": "Generated Local Stdio MCP Server Handshake (initialize + tools/list)",
+      "status": "passed",
+      "reason": "exit 0 · initialize protocolVersion=2024-11-05 (1.0.0-offline-win11) · tools/list returned 5 tools",
+      "details": {
+        "protocolVersion": "2024-11-05",
+        "toolCount": 5
+      }
+    },
+    {
+      "id": "workspace_no_rea_runtime_created",
+      "label": "Workspace Cleanliness (.rea-runtime absent after read-only probe)",
+      "status": "passed",
+      "reason": ".rea-runtime was not created during read-only probing."
+    },
+    {
+      "id": "host_tool_ghidra",
+      "label": "Measured Host Tool: Ghidra 12.2+ Headless",
+      "status": "skipped",
+      "reason": "Not installed/verified on measured host (localhost, linux/x64) — attestationState=missing."
+    },
+    {
+      "id": "host_tool_jdk",
+      "label": "Measured Host Tool: 64-bit Full JDK 25+",
+      "status": "skipped",
+      "reason": "Not installed/verified on measured host (localhost, linux/x64) — attestationState=missing."
+    },
+    {
+      "id": "host_tool_hopper",
+      "label": "Measured Host Tool: Hopper Disassembler",
+      "status": "skipped",
+      "reason": "Not installed/verified on measured host (localhost, linux/x64) — attestationState=missing."
+    },
+    {
+      "id": "windows_exe_installer_rollback",
+      "label": "Windows 11 Portable EXE, NSIS Installer & Rollback Verification",
+      "status": "skipped",
+      "reason": "Deferred until Milestone 2 and cannot be executed on linux/x64 host."
+    }
+  ]
+}
