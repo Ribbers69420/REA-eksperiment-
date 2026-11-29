@@ -36,6 +36,7 @@ import type { NormalizedEnvConfig } from '@/lib/self-heal-engine';
 import { appendWorkbenchActivity } from '@/lib/workbench-activity-store';
 import type { SelfHealReport } from '@/lib/self-heal-engine';
 import { ReadinessTopology3D } from './ReadinessTopology3D';
+import { RuntimeValidator } from './RuntimeValidator';
 import { AutonomousMaintenanceStatus, SelfHealPanel } from './SelfHealPanel';
 import { CodeArtifactBox } from './CodeArtifactBox';
 
@@ -79,6 +80,7 @@ export function AiReadinessDashboard({
   onRunMaintenanceNow,
   onReportUpdated,
   onSelfHealUpdated,
+  onOpenRuntimeValidator,
   onOpenSetupWizard,
   onOpenActivityLog,
   onToast,
@@ -90,6 +92,7 @@ export function AiReadinessDashboard({
   onRunMaintenanceNow?: () => void;
   onReportUpdated?: (report: ReadinessReport) => void;
   onSelfHealUpdated?: (report: SelfHealReport) => void;
+  onOpenRuntimeValidator?: () => void;
   onOpenSetupWizard?: () => void;
   onOpenActivityLog?: () => void;
   onToast: (msg: string) => void;
@@ -514,6 +517,14 @@ export function AiReadinessDashboard({
               </p>
             </div>
           </div>
+
+          {/* Real-Time Server process.env Runtime Validator */}
+          <RuntimeValidator
+            mode="embedded"
+            onOpenFullValidator={onOpenRuntimeValidator}
+            onOpenSetupWizard={onOpenSetupWizard}
+            onToast={onToast}
+          />
 
           {/* Interactive 3D AI Readiness Topology Stage */}
           <section className="space-y-2">

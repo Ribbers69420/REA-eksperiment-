@@ -14,6 +14,7 @@ import {
   Pause,
   Play,
   ScrollText,
+  ShieldCheck,
   SlidersHorizontal,
   Stethoscope,
   Wand2,
@@ -40,6 +41,7 @@ import {
 } from '@/lib/workbench-activity-store';
 import { useFirebase } from './FirebaseProvider';
 import { AiReadinessDashboard } from './AiReadinessDashboard';
+import { RuntimeValidator } from './RuntimeValidator';
 import type { AutonomousMaintenanceStatus } from './SelfHealPanel';
 import { SetupWizard } from './SetupWizard';
 import { WorkbenchActivityLog } from './WorkbenchActivityLog';
@@ -53,6 +55,7 @@ import { SavedWorkspaceView } from './SavedWorkspaceView';
 
 type NavSectionId =
   | 'ai_readiness'
+  | 'runtime_validator'
   | 'setup_wizard'
   | 'activity_log'
   | 'win11_offline'
@@ -73,6 +76,12 @@ const NAV_ITEMS: {
     label: 'AI Readiness',
     breadcrumb: 'Diagnostics / AI Readiness, Self-Heal & 3D Topology',
     icon: Activity,
+  },
+  {
+    id: 'runtime_validator',
+    label: 'Runtime Validator',
+    breadcrumb: 'Diagnostics / Live process.env Runtime Validator',
+    icon: ShieldCheck,
   },
   {
     id: 'setup_wizard',
@@ -717,8 +726,16 @@ export function WorkbenchShell() {
                   onRunMaintenanceNow={() => void runAutonomousMaintenanceCycle('manual')}
                   onReportUpdated={handleReportUpdated}
                   onSelfHealUpdated={setCachedSelfHealReport}
+                  onOpenRuntimeValidator={() => handleSelectNav('runtime_validator')}
                   onOpenSetupWizard={() => handleSelectNav('setup_wizard')}
                   onOpenActivityLog={() => handleSelectNav('activity_log')}
+                  onToast={showToast}
+                />
+              )}
+              {activeNav === 'runtime_validator' && (
+                <RuntimeValidator
+                  mode="full"
+                  onOpenSetupWizard={() => handleSelectNav('setup_wizard')}
                   onToast={showToast}
                 />
               )}

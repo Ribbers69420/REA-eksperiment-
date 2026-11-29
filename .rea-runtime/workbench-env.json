@@ -5,6 +5,6 @@
   "ghidraHeadlessMaxMem": "2G",
   "reaStartupTimeoutMs": "330000",
   "reaDecompileTimeoutSec": "60",
-  "reaAnalysisProvider": "auto",
+  "reaAnalysisProvider": "ghidra",
   "reaLogLevel": "info"
 }

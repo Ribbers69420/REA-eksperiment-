@@ -1,0 +1,627 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  HardDrive,
+  Loader2,
+  Pause,
+  Play,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Terminal,
+  Wand2,
+  XCircle,
+} from 'lucide-react';
+import type {
+  RuntimeEnvCheckItem,
+  RuntimeEnvStatus,
+  RuntimeValidationReport,
+} from '@/lib/runtime-validator';
+import { useWorkbenchEnvConfig } from '@/lib/workbench-env-store';
+import { appendWorkbenchActivity } from '@/lib/workbench-activity-store';
+
+type TierFilter = 'all' | 'mandatory' | 'tuning';
+
+function EnvStatusBadge({ status }: { status: RuntimeEnvStatus }) {
+  if (status === 'valid') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-emerald-50 text-emerald-800 border-emerald-200 whitespace-nowrap">
+        <CheckCircle2 className="w-3 h-3 shrink-0" />
+        Verified
+      </span>
+    );
+  }
+  if (status === 'warning') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-amber-50 text-amber-800 border-amber-200 whitespace-nowrap">
+        <AlertTriangle className="w-3 h-3 shrink-0" />
+        Warning
+      </span>
+    );
+  }
+  if (status === 'unsupported') {
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-slate-100 text-slate-600 border-slate-200 whitespace-nowrap">
+        N/A on OS
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-red-50 text-red-800 border-red-200 whitespace-nowrap">
+      <XCircle className="w-3 h-3 shrink-0" />
+      Missing
+    </span>
+  );
+}
+
+function TierTag({ tier }: { tier: RuntimeEnvCheckItem['tier'] }) {
+  if (tier === 'mandatory') {
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded bg-blue-50 text-blue-800 border border-blue-200">
+        Mandatory
+      </span>
+    );
+  }
+  if (tier === 'security') {
+    return (
+      <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded bg-slate-100 text-slate-700 border border-slate-200">
+        Secret Key
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide rounded bg-slate-50 text-slate-600 border border-slate-200">
+      Runtime
+    </span>
+  );
+}
+
+export function RuntimeValidator({
+  mode = 'full',
+  onOpenFullValidator,
+  onOpenSetupWizard,
+  onToast,
+}: {
+  mode?: 'full' | 'embedded';
+  onOpenFullValidator?: () => void;
+  onOpenSetupWizard?: () => void;
+  onToast?: (msg: string) => void;
+}) {
+  const workbenchEnv = useWorkbenchEnvConfig();
+  const [report, setReport] = useState<RuntimeValidationReport | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [hydrating, setHydrating] = useState(false);
+  const [liveWatch, setLiveWatch] = useState(true);
+  const [scanCount, setScanCount] = useState(0);
+  const [tierFilter, setTierFilter] = useState<TierFilter>('all');
+  const [error, setError] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
+
+  const runProcessEnvScan = useCallback(async (manual = false) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setScanning(true);
+    if (manual) setError(null);
+    try {
+      const res = await fetch('/api/runtime-env', { cache: 'no-store' });
+      const data = (await res.json()) as RuntimeValidationReport & { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not scan server process.env.');
+      }
+      setReport(data);
+      setScanCount((prev) => prev + 1);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Live process.env scan failed.');
+    } finally {
+      setScanning(false);
+      inFlightRef.current = false;
+    }
+  }, []);
+
+  // Initial scan on mount and whenever persisted workbenchEnv changes (timer avoids sync setState in effect)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      void runProcessEnvScan(false);
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [runProcessEnvScan, workbenchEnv.savedAt]);
+
+  // Real-time 5-second live polling loop while active and tab is visible
+  useEffect(() => {
+    if (!liveWatch) return;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void runProcessEnvScan(false);
+      }
+    }, 5000);
+    return () => {
+      window.clearInterval(intervalId);
+    };
+  }, [liveWatch, runProcessEnvScan]);
+
+  const handleSyncProcessEnv = async () => {
+    setHydrating(true);
+    setError(null);
+    const started = performance.now();
+    try {
+      const res = await fetch('/api/runtime-env', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'hydrate_process_env' }),
+      });
+      const data = (await res.json()) as RuntimeValidationReport & { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'Failed to synchronize server process.env.');
+      }
+      setReport(data);
+      setScanCount((prev) => prev + 1);
+      appendWorkbenchActivity({
+        category: 'validation',
+        outcome:
+          data.overallStatus === 'ready'
+            ? 'passed'
+            : data.overallStatus === 'degraded'
+            ? 'warning'
+            : 'failed',
+        title: 'RuntimeValidator process.env Sync & Disk Verification',
+        summary: `Mandatory paths ${data.mandatoryPassed}/${data.mandatoryTotal} verified · Overall process.env readiness ${data.readinessPercent}%.`,
+        durationMs: Math.round(performance.now() - started),
+        hostLabel: `${data.platform}/${data.arch}`,
+        score: data.readinessPercent,
+        checks: data.entries.map((entry) => ({
+          name: entry.key,
+          status:
+            entry.status === 'valid'
+              ? 'ready'
+              : entry.status === 'warning'
+              ? 'warning'
+              : entry.status === 'unsupported'
+              ? 'unsupported'
+              : 'missing',
+          detail: entry.detail,
+        })),
+        output: data.entries
+          .map((e) => `[${e.status.toUpperCase()}] ${e.key}=${e.displayValue} (${e.source})`)
+          .join('\n'),
+      });
+      onToast?.(
+        `Synchronized process.env — ${data.mandatoryPassed}/${data.mandatoryTotal} mandatory paths verified (${data.readinessPercent}%).`
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to sync process.env.');
+    } finally {
+      setHydrating(false);
+    }
+  };
+
+  const visibleEntries = useMemo(() => {
+    if (!report) return [];
+    if (mode === 'embedded') {
+      return report.entries.filter(
+        (e) => e.tier === 'mandatory' || e.key === 'HOPPER_PATH' || e.key === 'GEMINI_API_KEY'
+      );
+    }
+    if (tierFilter === 'mandatory') {
+      return report.entries.filter((e) => e.tier === 'mandatory');
+    }
+    if (tierFilter === 'tuning') {
+      return report.entries.filter((e) => e.tier !== 'mandatory');
+    }
+    return report.entries;
+  }, [report, mode, tierFilter]);
+
+  const formattedLastScan = report
+    ? new Date(report.timestamp).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    : 'Scanning...';
+
+  const overallBadge = !report ? null : report.overallStatus === 'ready' ? (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded border bg-emerald-50 text-emerald-800 border-emerald-200 whitespace-nowrap">
+      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+      Environment Ready
+    </span>
+  ) : report.overallStatus === 'degraded' ? (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded border bg-amber-50 text-amber-800 border-amber-200 whitespace-nowrap">
+      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+      Degraded
+    </span>
+  ) : (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded border bg-red-50 text-red-800 border-red-200 whitespace-nowrap">
+      <XCircle className="w-3.5 h-3.5 shrink-0" />
+      Missing Mandatory Paths
+    </span>
+  );
+
+  return (
+    <div className={mode === 'full' ? 'space-y-6' : 'bg-white border border-slate-200 rounded-lg p-5 space-y-4'}>
+      {/* Header */}
+      {mode === 'full' ? (
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200">
+          <div className="space-y-1.5 max-w-3xl">
+            <p className="text-xs font-medium text-blue-700">
+              Live Server process.env Scanner · Mandatory Path &amp; Binary Verification
+            </p>
+            <h1 className="text-2xl font-semibold tracking-tight text-slate-900 text-balance">
+              Runtime Environment Validator
+            </h1>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Continuously scans server <span className="font-mono">process.env</span> for mandatory toolchain paths (
+              <span className="font-mono">GHIDRA_INSTALL_DIR</span>, <span className="font-mono">JAVA_HOME</span>, Node.js LTS) and runtime tuning variables, verifying executables directly on disk in real time.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {onOpenSetupWizard && (
+              <button
+                type="button"
+                onClick={onOpenSetupWizard}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                Setup Wizard
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void runProcessEnvScan(true)}
+              disabled={scanning || hydrating}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${scanning ? 'animate-spin' : ''}`} />
+              Scan process.env
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSyncProcessEnv()}
+              disabled={hydrating}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+            >
+              {hydrating ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5" />
+              )}
+              Sync Managed Paths to process.env
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3.5 border-b border-slate-100">
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Terminal className="w-4 h-4 text-blue-700 shrink-0" />
+              <h2 className="text-sm font-semibold text-slate-900">
+                Real-Time <span className="font-mono">process.env</span> Runtime Validator
+              </h2>
+              {overallBadge}
+            </div>
+            <p className="text-xs text-slate-600">
+              Live server-side scan of mandatory <span className="font-mono">GHIDRA_INSTALL_DIR</span>,{' '}
+              <span className="font-mono">JAVA_HOME</span>, and runtime binaries verified directly on disk.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setLiveWatch((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+            >
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  liveWatch ? 'bg-emerald-600 animate-pulse' : 'bg-amber-500'
+                }`}
+              />
+              {liveWatch ? 'Live (5s)' : 'Paused'}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleSyncProcessEnv()}
+              disabled={hydrating}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+            >
+              {hydrating ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5" />
+              )}
+              Sync process.env
+            </button>
+            {onOpenFullValidator && (
+              <button
+                type="button"
+                onClick={onOpenFullValidator}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors whitespace-nowrap"
+              >
+                Full Scanner
+                <ArrowUpRight className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <div
+          role="alert"
+          className="p-3 text-xs text-red-800 bg-red-50 border border-red-200 rounded-md"
+        >
+          {error}
+        </div>
+      )}
+
+      {!report ? (
+        <div className="py-8 flex items-center justify-center gap-2.5 text-sm text-slate-600 bg-white border border-slate-200 rounded-lg">
+          <Loader2 className="w-4 h-4 animate-spin text-blue-700" />
+          <span>Scanning server process.env and verifying mandatory paths...</span>
+        </div>
+      ) : (
+        <>
+          {/* Summary Metrics Strip */}
+          {mode === 'full' ? (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-600">
+                    process.env Readiness
+                  </span>
+                  {overallBadge}
+                </div>
+                <div className="flex items-baseline gap-2">
+                  <span className="text-3xl font-semibold font-mono tabular-nums text-slate-900">
+                    {report.readinessPercent}%
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    {report.totalPassed}/{report.totalApplicable} variables verified
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600">
+                  Host <span className="font-mono text-slate-800">{report.platform}/{report.arch}</span> · Node{' '}
+                  <span className="font-mono">v{report.nodeVersion}</span>
+                </p>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
+                  <HardDrive className="w-4 h-4 text-blue-700 shrink-0" />
+                  <span>Mandatory Paths Status</span>
+                </div>
+                <div className="text-2xl font-semibold font-mono tabular-nums text-slate-900">
+                  {report.mandatoryPassed} / {report.mandatoryTotal} Verified
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+                  {report.entries
+                    .filter((e) => e.tier === 'mandatory')
+                    .map((m) => (
+                      <span
+                        key={m.key}
+                        className={`px-1.5 py-0.5 rounded border ${
+                          m.status === 'valid'
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                            : m.status === 'warning'
+                            ? 'bg-amber-50 text-amber-800 border-amber-200'
+                            : 'bg-red-50 text-red-800 border-red-200'
+                        }`}
+                      >
+                        {m.key}
+                      </span>
+                    ))}
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                    <Activity className="w-4 h-4 text-emerald-700 shrink-0" />
+                    Real-Time Poll Monitor
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLiveWatch((prev) => !prev)}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded transition-colors"
+                  >
+                    {liveWatch ? (
+                      <>
+                        <Pause className="w-3 h-3" />
+                        Pause
+                      </>
+                    ) : (
+                      <>
+                        <Play className="w-3 h-3" />
+                        Resume
+                      </>
+                    )}
+                  </button>
+                </div>
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      liveWatch ? 'bg-emerald-600 animate-pulse' : 'bg-amber-500'
+                    }`}
+                  />
+                  <span>{liveWatch ? 'Active · 5s Real-Time Scan' : 'Live Scan Paused'}</span>
+                </div>
+                <p className="text-xs font-mono tabular-nums text-slate-600">
+                  Scan #{scanCount} · Last: {formattedLastScan} · Uptime {report.uptimeSeconds}s
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-3 px-3.5 py-2.5 rounded-md bg-slate-50 border border-slate-200 text-xs">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700">
+                <span>
+                  Readiness:{' '}
+                  <strong className="font-mono tabular-nums text-slate-900">
+                    {report.readinessPercent}%
+                  </strong>
+                </span>
+                <span className="text-slate-300" aria-hidden="true">
+                  ·
+                </span>
+                <span>
+                  Mandatory Paths:{' '}
+                  <strong className="font-mono tabular-nums text-emerald-700">
+                    {report.mandatoryPassed}/{report.mandatoryTotal}
+                  </strong>
+                </span>
+                <span className="text-slate-300" aria-hidden="true">
+                  ·
+                </span>
+                <span className="font-mono tabular-nums text-slate-600">
+                  Scan #{scanCount} · {formattedLastScan}
+                </span>
+              </div>
+              <span className="font-mono text-[11px] text-slate-600">
+                JVM Conflicts:{' '}
+                <strong
+                  className={
+                    report.ambientConflicts.length === 0 ? 'text-emerald-700' : 'text-amber-700'
+                  }
+                >
+                  {report.ambientConflicts.length === 0
+                    ? 'None'
+                    : report.ambientConflicts.join(', ')}
+                </strong>
+              </span>
+            </div>
+          )}
+
+          {/* Ambient JVM Conflict Warning Banner (only shown if conflicts exist) */}
+          {report.ambientConflicts.length > 0 && (
+            <div className="p-3.5 rounded-md bg-amber-50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
+              <div className="flex items-start gap-2">
+                <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                <span>
+                  Detected ambient JVM environment override(s):{' '}
+                  <strong className="font-mono">{report.ambientConflicts.join(', ')}</strong>. These can override Ghidra headless heap settings.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleSyncProcessEnv()}
+                className="px-2.5 py-1 text-xs font-medium text-amber-950 bg-amber-100 hover:bg-amber-200 rounded transition-colors whitespace-nowrap shrink-0"
+              >
+                Strip Conflicts
+              </button>
+            </div>
+          )}
+
+          {/* Live process.env Table */}
+          <section className={mode === 'full' ? 'bg-white border border-slate-200 rounded-lg overflow-hidden' : 'border border-slate-200 rounded-md overflow-hidden'}>
+            {mode === 'full' && (
+              <div className="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Server <span className="font-mono">process.env</span> Inspection Matrix
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Allowlisted REA &amp; Ghidra keys read directly from Node.js server{' '}
+                    <span className="font-mono">process.env</span>; secret values remain masked.
+                  </p>
+                </div>
+
+                <div className="inline-flex bg-slate-100 p-0.5 rounded-md border border-slate-200 shrink-0">
+                  {(
+                    [
+                      { id: 'all', label: `All (${report.entries.length})` },
+                      {
+                        id: 'mandatory',
+                        label: `Mandatory (${report.mandatoryTotal})`,
+                      },
+                      {
+                        id: 'tuning',
+                        label: `Tuning & Security (${report.entries.length - report.mandatoryTotal})`,
+                      },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setTierFilter(tab.id)}
+                      className={`px-2.5 py-1 text-xs font-medium rounded transition-colors whitespace-nowrap ${
+                        tierFilter === tab.id
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <th className="py-2.5 px-4">Environment Variable</th>
+                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4">Source / Disk Check</th>
+                    <th className="py-2.5 px-4">Resolved Value &amp; Diagnostics</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 text-xs">
+                  {visibleEntries.map((entry) => (
+                    <tr key={entry.key} className="hover:bg-slate-50/60">
+                      <td className="py-3 px-4 align-top space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-mono font-semibold text-slate-900">
+                            {entry.key}
+                          </span>
+                          <TierTag tier={entry.tier} />
+                        </div>
+                        <div className="text-[11px] text-slate-500">{entry.label}</div>
+                      </td>
+                      <td className="py-3 px-4 align-top">
+                        <EnvStatusBadge status={entry.status} />
+                      </td>
+                      <td className="py-3 px-4 align-top space-y-1 whitespace-nowrap">
+                        <div className="font-mono text-[11px] text-slate-700">
+                          {entry.source}
+                        </div>
+                        {entry.diskVerified !== null && (
+                          <div
+                            className={`text-[11px] font-medium ${
+                              entry.diskVerified ? 'text-emerald-700' : 'text-red-700'
+                            }`}
+                          >
+                            {entry.diskVerified ? 'On-disk verified' : 'Not found on disk'}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 align-top space-y-1">
+                        <div className="font-mono text-slate-800 break-all">
+                          {entry.displayValue}
+                        </div>
+                        <div className="text-[11px] text-slate-600 leading-relaxed">
+                          {entry.detail}
+                        </div>
+                        {entry.status !== 'valid' && entry.status !== 'unsupported' && (
+                          <div className="text-[11px] text-blue-700 font-medium">
+                            Action: {entry.fixHint}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}

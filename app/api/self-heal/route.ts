@@ -301,7 +301,13 @@ function resolveAndHealEnv(
       : {}),
   });
 
-  if (shouldAutoRepairPaths && (hasExplicitInput || pathRepairs.length > 0)) {
+  const processEnvMissingMandatory =
+    !process.env.GHIDRA_INSTALL_DIR || !process.env.JAVA_HOME;
+
+  if (
+    shouldAutoRepairPaths &&
+    (hasExplicitInput || pathRepairs.length > 0 || processEnvMissingMandatory)
+  ) {
     persistManagedWorkbenchEnv({
       ghidraPath: snapshot.env.ghidraInstallDir,
       javaHome: snapshot.env.javaHome,
