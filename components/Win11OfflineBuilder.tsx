@@ -1,9 +1,21 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, HardDrive, Save, Server, ShieldCheck, Terminal } from 'lucide-react';
+import {
+  CheckCircle2,
+  HardDrive,
+  RefreshCw,
+  Save,
+  Server,
+  ShieldCheck,
+  Terminal,
+} from 'lucide-react';
 import { OFFLINE_AI_PLATFORMS, OfflineAiPlatformId } from '@/lib/rea-catalog';
 import { generateWin11OfflineBundle } from '@/lib/win11-offline';
+import {
+  saveWorkbenchEnvConfig,
+  useWorkbenchEnvConfig,
+} from '@/lib/workbench-env-store';
 import { saveSystemConfigToFirestore } from '@/lib/firebase';
 import { useFirebase } from './FirebaseProvider';
 import { CodeArtifactBox } from './CodeArtifactBox';
@@ -22,6 +34,7 @@ export function Win11OfflineBuilder({
   onSavedToast: (msg: string) => void;
 }) {
   const { user, signInWithGoogle } = useFirebase();
+  const workbenchEnv = useWorkbenchEnvConfig();
   const [internalSubView, setInternalSubView] = useState<Win11SubView>('winrea_bundle');
   const activeSubView = subView ?? internalSubView;
   const setActiveSubView = (next: Win11SubView) => {
@@ -31,12 +44,22 @@ export function Win11OfflineBuilder({
   const [systemName, setSystemName] = useState('WinREA');
   const [installRoot, setInstallRoot] = useState('C:\\WinREA');
   const [nodeExePath, setNodeExePath] = useState('C:\\Program Files\\nodejs\\node.exe');
-  const [ghidraInstallDir, setGhidraInstallDir] = useState('C:\\tools\\ghidra_12.2_PUBLIC');
-  const [javaHome, setJavaHome] = useState('C:\\Program Files\\Java\\jdk-25');
+  const [ghidraInstallDir, setGhidraInstallDir] = useState(
+    workbenchEnv.ghidraPath || 'C:\\tools\\ghidra_12.2_PUBLIC'
+  );
+  const [javaHome, setJavaHome] = useState(
+    workbenchEnv.javaHome || 'C:\\Program Files\\Java\\jdk-25'
+  );
   const [aiPlatform, setAiPlatform] = useState<OfflineAiPlatformId>('llama_cpp');
-  const [ghidraMaxMem, setGhidraMaxMem] = useState('2G');
-  const [ghidraStartupTimeoutMs, setGhidraStartupTimeoutMs] = useState('330000');
-  const [ghidraDecompileTimeoutSec, setGhidraDecompileTimeoutSec] = useState('60');
+  const [ghidraMaxMem, setGhidraMaxMem] = useState(
+    workbenchEnv.ghidraHeadlessMaxMem || '2G'
+  );
+  const [ghidraStartupTimeoutMs, setGhidraStartupTimeoutMs] = useState(
+    workbenchEnv.reaStartupTimeoutMs || '330000'
+  );
+  const [ghidraDecompileTimeoutSec, setGhidraDecompileTimeoutSec] = useState(
+    workbenchEnv.reaDecompileTimeoutSec || '60'
+  );
   const [enableStaticJs, setEnableStaticJs] = useState(true);
   const [enableRaw6502, setEnableRaw6502] = useState(true);
   const [enableDosMz, setEnableDosMz] = useState(true);
@@ -44,6 +67,18 @@ export function Win11OfflineBuilder({
   const [activeTab, setActiveTab] = useState<ArtifactTab>('bootstrap');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  const handleSyncWorkbenchEnv = () => {
+    saveWorkbenchEnvConfig({
+      targetOs: 'windows_11_x64',
+      ghidraPath: ghidraInstallDir,
+      javaHome,
+      ghidraHeadlessMaxMem: ghidraMaxMem,
+      reaStartupTimeoutMs: ghidraStartupTimeoutMs,
+      reaDecompileTimeoutSec: ghidraDecompileTimeoutSec,
+    });
+    onSavedToast('Synced WinREA Offline System environment variables with Active Workbench Env.');
+  };
 
   const bundle = useMemo(
     () =>
@@ -131,15 +166,25 @@ export function Win11OfflineBuilder({
           </p>
         </div>
         {activeSubView === 'winrea_bundle' && (
-          <button
-            type="button"
-            onClick={handleSaveProfile}
-            disabled={saving}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
-          >
-            <Save className="w-4 h-4" />
-            {saving ? 'Saving...' : user ? 'Save System Profile' : 'Sign in to Save Profile'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleSyncWorkbenchEnv}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Sync Active Workbench Env
+            </button>
+            <button
+              type="button"
+              onClick={handleSaveProfile}
+              disabled={saving}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+            >
+              <Save className="w-4 h-4" />
+              {saving ? 'Saving...' : user ? 'Save System Profile' : 'Sign in to Save Profile'}
+            </button>
+          </div>
         )}
       </div>
 

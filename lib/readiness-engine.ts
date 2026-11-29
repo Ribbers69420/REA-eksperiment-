@@ -52,6 +52,7 @@ export interface ReadinessProbeSnapshot {
     reaStartupTimeoutMs: string;
     reaDecompileTimeoutSec: string;
     reaAnalysisProvider: string;
+    reaLogLevel?: string;
     hopperPath: string;
   };
   paths: {
@@ -129,6 +130,10 @@ export function evaluateEnvVarChecks(snapshot: ReadinessProbeSnapshot): EnvVarCh
 
   const memValid =
     !env.ghidraHeadlessMaxMem || /^\d+[KMGkmg]$/.test(env.ghidraHeadlessMaxMem.trim());
+
+  const logLevelRaw = (env.reaLogLevel || '').trim().toLowerCase();
+  const logLevelValid =
+    !logLevelRaw || ['debug', 'info', 'warn', 'error'].includes(logLevelRaw);
 
   return [
     {
@@ -241,6 +246,17 @@ export function evaluateEnvVarChecks(snapshot: ReadinessProbeSnapshot): EnvVarCh
         ? `Explicitly pinned to "${env.reaAnalysisProvider}".`
         : 'Auto-selects available provider (Ghidra, Hopper, or engine-free Static JS/Electron).',
       requiredFor: 'Provider Routing',
+    },
+    {
+      name: 'REA_LOG_LEVEL',
+      category: 'tuning',
+      configured: Boolean(env.reaLogLevel),
+      displayValue: env.reaLogLevel || 'info (default)',
+      status: logLevelValid ? 'ready' : 'warning',
+      detail: logLevelValid
+        ? 'Structured diagnostic verbosity (debug, info, warn, error).'
+        : 'Invalid REA_LOG_LEVEL — expected debug, info, warn, or error.',
+      requiredFor: 'Diagnostic Verbosity',
     },
   ];
 }

@@ -27,6 +27,10 @@ import {
   updateWin11BuilderState,
   useWin11BuilderState,
 } from '@/lib/win11-local-store';
+import {
+  saveWorkbenchEnvConfig,
+  useWorkbenchEnvConfig,
+} from '@/lib/workbench-env-store';
 import { saveSystemConfigToFirestore } from '@/lib/firebase';
 import { useFirebase } from './FirebaseProvider';
 import { CodeArtifactBox } from './CodeArtifactBox';
@@ -101,6 +105,7 @@ export function Win11PowerShellAndMcpPanel({
   onSavedToast: (msg: string) => void;
 }) {
   const state = useWin11BuilderState();
+  const workbenchEnv = useWorkbenchEnvConfig();
   const { user, signInWithGoogle } = useFirebase();
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -109,6 +114,32 @@ export function Win11PowerShellAndMcpPanel({
   const validation = useMemo(() => validateWin11Builder(state), [state]);
   const psOutput = useMemo(() => generateWin11PowerShell(state), [state]);
   const mcpConfigs = useMemo(() => generateDirectMcpConfigs(state), [state]);
+
+  const handleSyncWorkbenchEnv = () => {
+    const nextGhidra = workbenchEnv.ghidraPath || state.ghidraDir;
+    const nextJava = workbenchEnv.javaHome || state.javaHome;
+    const nextMem = workbenchEnv.ghidraHeadlessMaxMem || '2G';
+    const nextStartup = workbenchEnv.reaStartupTimeoutMs || state.startupTimeout;
+    const nextDecompile = workbenchEnv.reaDecompileTimeoutSec || state.decompileTimeout;
+
+    updateWin11BuilderState({
+      ghidraDir: nextGhidra,
+      javaHome: nextJava,
+      maxMem: HEAP_OPTIONS.includes(nextMem) ? nextMem : 'CUSTOM',
+      customMem: HEAP_OPTIONS.includes(nextMem) ? state.customMem : nextMem,
+      startupTimeout: nextStartup,
+      decompileTimeout: nextDecompile,
+    });
+    saveWorkbenchEnvConfig({
+      targetOs: 'windows_11_x64',
+      ghidraPath: nextGhidra,
+      javaHome: nextJava,
+      ghidraHeadlessMaxMem: nextMem,
+      reaStartupTimeoutMs: nextStartup,
+      reaDecompileTimeoutSec: nextDecompile,
+    });
+    onSavedToast('Synced PowerShell & Direct Stdio MCP fields with Active Workbench Env.');
+  };
 
   const handleReset = () => {
     if (!confirmReset) {
@@ -180,6 +211,14 @@ export function Win11PowerShellAndMcpPanel({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleSyncWorkbenchEnv}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+          >
+            <Cpu className="w-3.5 h-3.5" />
+            Sync Active Workbench Env
+          </button>
           <button
             type="button"
             onClick={handleReset}

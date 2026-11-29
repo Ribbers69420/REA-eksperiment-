@@ -1,9 +1,13 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, FileCode2, Save, Search } from 'lucide-react';
+import { CheckCircle2, FileCode2, RefreshCw, Save, Search } from 'lucide-react';
 import { REA_LATEST_PIN, SUPPORTED_CLIENTS } from '@/lib/rea-catalog';
 import { generateCrossPlatformInstallers } from '@/lib/installer-generator';
+import {
+  saveWorkbenchEnvConfig,
+  useWorkbenchEnvConfig,
+} from '@/lib/workbench-env-store';
 import { saveSystemConfigToFirestore } from '@/lib/firebase';
 import { useFirebase } from './FirebaseProvider';
 import { CodeArtifactBox } from './CodeArtifactBox';
@@ -16,6 +20,7 @@ export function CrossPlatformInstallerView({
   onSavedToast: (msg: string) => void;
 }) {
   const { user, signInWithGoogle } = useFirebase();
+  const workbenchEnv = useWorkbenchEnvConfig();
   const [selectedClients, setSelectedClients] = useState<string[]>(['claude_code', 'codex', 'cursor']);
   const [clientFilter, setClientFilter] = useState('');
   const [allDetected, setAllDetected] = useState(false);
@@ -25,11 +30,23 @@ export function CrossPlatformInstallerView({
   const [preferGlobalNpm, setPreferGlobalNpm] = useState(true);
   const [verifyDoctorAfter, setVerifyDoctorAfter] = useState(true);
   const [versionPin, setVersionPin] = useState(REA_LATEST_PIN);
-  const [ghidraInstallDir, setGhidraInstallDir] = useState('');
-  const [javaHome, setJavaHome] = useState('');
+  const [ghidraInstallDir, setGhidraInstallDir] = useState(workbenchEnv.ghidraPath);
+  const [javaHome, setJavaHome] = useState(workbenchEnv.javaHome);
   const [activeTab, setActiveTab] = useState<ScriptTab>('node');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+
+  const handleSyncWorkbenchEnv = () => {
+    const nextGhidra = ghidraInstallDir.trim() || workbenchEnv.ghidraPath;
+    const nextJava = javaHome.trim() || workbenchEnv.javaHome;
+    setGhidraInstallDir(nextGhidra);
+    setJavaHome(nextJava);
+    saveWorkbenchEnvConfig({
+      ghidraPath: nextGhidra,
+      javaHome: nextJava,
+    });
+    onSavedToast('Synced GHIDRA_INSTALL_DIR and JAVA_HOME with Active Workbench Env.');
+  };
 
   const suite = useMemo(
     () =>
@@ -121,15 +138,25 @@ export function CrossPlatformInstallerView({
             Generate production-ready installation scripts that detect the host OS and architecture, validate Node.js semver gates, check Linux <span className="font-mono">procps</span> and Ghidra 12.2+ prerequisites, preview <span className="font-mono">--dry-run --json</span> before applying changes, and verify readiness with <span className="font-mono">rea doctor --json</span>.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
-        >
-          <Save className="w-4 h-4" />
-          {saving ? 'Saving...' : user ? 'Save Installer Preset' : 'Sign in to Save'}
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleSyncWorkbenchEnv}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Sync Active Workbench Env
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+          >
+            <Save className="w-4 h-4" />
+            {saving ? 'Saving...' : user ? 'Save Installer Preset' : 'Sign in to Save'}
+          </button>
+        </div>
       </div>
 
       {saveError && (

@@ -21,11 +21,13 @@ import {
   type NormalizedEnvConfig,
 } from '@/lib/self-heal-engine';
 import {
+  formatWorkbenchEnvExports,
   resetWorkbenchEnvConfig,
   saveWorkbenchEnvConfig,
   useWorkbenchEnvConfig,
 } from '@/lib/workbench-env-store';
 import { appendWorkbenchActivity } from '@/lib/workbench-activity-store';
+import { CodeArtifactBox } from './CodeArtifactBox';
 
 interface SetupWizardProps {
   onComplete?: (report?: ReadinessReport) => void;
@@ -111,6 +113,12 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
   const [reaAnalysisProvider, setReaAnalysisProvider] = useState<
     NormalizedEnvConfig['reaAnalysisProvider']
   >(persisted.reaAnalysisProvider);
+  const [reaLogLevel, setReaLogLevel] = useState<NormalizedEnvConfig['reaLogLevel']>(
+    persisted.reaLogLevel
+  );
+  const [sidebarPreviewMode, setSidebarPreviewMode] = useState<
+    'json' | 'dotenv' | 'powershell' | 'posix'
+  >('json');
 
   const [probing, setProbing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -130,7 +138,10 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
     reaStartupTimeoutMs,
     reaDecompileTimeoutSec,
     reaAnalysisProvider,
+    reaLogLevel,
   });
+
+  const envExportBundle = formatWorkbenchEnvExports(previewCorrection.normalized);
 
   const handleProbeStep = async (focus: 'ghidra' | 'jdk' | 'hopper') => {
     setProbing(true);
@@ -148,6 +159,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
           reaStartupTimeoutMs,
           reaDecompileTimeoutSec,
           reaAnalysisProvider,
+          reaLogLevel,
         }),
       });
       const data = (await res.json()) as ReadinessReport;
@@ -198,6 +210,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
       reaStartupTimeoutMs,
       reaDecompileTimeoutSec,
       reaAnalysisProvider,
+      reaLogLevel,
       wizardCompleted: true,
     });
 
@@ -210,6 +223,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
     setReaStartupTimeoutMs(saved.reaStartupTimeoutMs);
     setReaDecompileTimeoutSec(saved.reaDecompileTimeoutSec);
     setReaAnalysisProvider(saved.reaAnalysisProvider);
+    setReaLogLevel(saved.reaLogLevel);
 
     try {
       const res = await fetch('/api/readiness', {
@@ -223,6 +237,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
           reaStartupTimeoutMs: saved.reaStartupTimeoutMs,
           reaDecompileTimeoutSec: saved.reaDecompileTimeoutSec,
           reaAnalysisProvider: saved.reaAnalysisProvider,
+          reaLogLevel: saved.reaLogLevel,
         }),
       });
       const report = (await res.json()) as ReadinessReport;
@@ -280,6 +295,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
     setReaStartupTimeoutMs('330000');
     setReaDecompileTimeoutSec('60');
     setReaAnalysisProvider('auto');
+    setReaLogLevel('info');
     setStepProbeNote(null);
     setLastVerifiedReport(null);
     setStep(1);
@@ -561,11 +577,11 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                   Step 4: Runtime Tuning, Auto-Check &amp; Persistence
                 </h2>
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Review JVM memory and timeout guards before persisting your environment configuration to local storage and executing live verification.
+                  Review JVM memory, timeout guards, provider routing, and log verbosity before persisting your environment configuration to local storage and executing live verification.
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
                   <label
                     htmlFor="wizard-max-mem"
@@ -603,6 +619,29 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                     <option value="ghidra">ghidra</option>
                     <option value="hopper">hopper</option>
                     <option value="static">static (engine-free JS/Electron)</option>
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="wizard-log-level"
+                    className="block text-xs font-medium text-slate-700 mb-1"
+                  >
+                    REA_LOG_LEVEL
+                  </label>
+                  <select
+                    id="wizard-log-level"
+                    value={reaLogLevel}
+                    onChange={(e) =>
+                      setReaLogLevel(
+                        e.target.value as NormalizedEnvConfig['reaLogLevel']
+                      )
+                    }
+                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  >
+                    <option value="info">info (default)</option>
+                    <option value="debug">debug</option>
+                    <option value="warn">warn</option>
+                    <option value="error">error</option>
                   </select>
                 </div>
                 <div>
@@ -735,13 +774,13 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
           </div>
         </section>
 
-        {/* Sanitized Persistence Preview Panel */}
+        {/* Sanitized Persistence & Export Preview Panel */}
         <aside className="xl:col-span-4 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
           <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <SlidersHorizontal className="w-4 h-4 text-blue-700 shrink-0" />
               <h2 className="text-sm font-semibold text-slate-900">
-                Persisted Configuration Object
+                Environment Export &amp; Storage
               </h2>
             </div>
             <span className="text-[11px] font-mono text-slate-500">localStorage</span>
@@ -755,19 +794,64 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
             </span>
           </div>
 
-          <pre className="p-3 text-[11px] font-mono leading-relaxed text-slate-800 bg-slate-50 border border-slate-200 rounded-md overflow-x-auto">
-            <code>
-              {JSON.stringify(
-                {
-                  ...previewCorrection.normalized,
-                  persistedAt: persisted.savedAt || 'Unsaved draft',
-                  wizardCompleted: persisted.wizardCompleted,
-                },
-                null,
-                2
-              )}
-            </code>
-          </pre>
+          <div className="grid grid-cols-4 gap-1 bg-slate-100 p-1 rounded-md border border-slate-200">
+            {(
+              [
+                { id: 'json', label: 'JSON' },
+                { id: 'dotenv', label: '.env' },
+                { id: 'powershell', label: '.ps1' },
+                { id: 'posix', label: '.sh' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setSidebarPreviewMode(tab.id)}
+                className={`py-1 text-[11px] font-medium rounded transition-colors ${
+                  sidebarPreviewMode === tab.id
+                    ? 'bg-white text-slate-900 border border-slate-200/80'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <CodeArtifactBox
+            filename={
+              sidebarPreviewMode === 'json'
+                ? 'workbench-env-config.json'
+                : sidebarPreviewMode === 'dotenv'
+                ? '.env.local'
+                : sidebarPreviewMode === 'powershell'
+                ? 'rea-env.ps1'
+                : 'rea-env.sh'
+            }
+            languageLabel={
+              sidebarPreviewMode === 'json'
+                ? 'Persisted Config Object'
+                : sidebarPreviewMode === 'dotenv'
+                ? 'Dotenv File'
+                : sidebarPreviewMode === 'powershell'
+                ? 'PowerShell Env'
+                : 'POSIX Shell Env'
+            }
+            code={
+              sidebarPreviewMode === 'json'
+                ? JSON.stringify(
+                    {
+                      ...previewCorrection.normalized,
+                      persistedAt: persisted.savedAt || 'Unsaved draft',
+                      wizardCompleted: persisted.wizardCompleted,
+                    },
+                    null,
+                    2
+                  )
+                : envExportBundle[sidebarPreviewMode]
+            }
+            maxHeightClass="max-h-[260px]"
+          />
 
           <div className="text-[11px] text-slate-500 flex items-center justify-between pt-1">
             <span>Persistence Status</span>

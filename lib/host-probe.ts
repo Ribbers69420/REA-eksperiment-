@@ -16,6 +16,7 @@ export interface ProbeOverrides {
   reaStartupTimeoutMs?: string;
   reaDecompileTimeoutSec?: string;
   reaAnalysisProvider?: string;
+  reaLogLevel?: string;
 }
 
 const NPX_KEY_REGEX = /^[a-zA-Z0-9_-]{4,64}$/;
@@ -501,14 +502,25 @@ export function collectHostProbe(overrides: ProbeOverrides = {}): ReadinessProbe
       ghidraInstallDir,
       javaHome,
       ghidraHeadlessMaxMem:
-        overrides.ghidraHeadlessMaxMem || sanitizePathInput(process.env.GHIDRA_HEADLESS_MAXMEM),
+        overrides.ghidraHeadlessMaxMem ||
+        sanitizePathInput(process.env.GHIDRA_HEADLESS_MAXMEM) ||
+        '2G',
       reaStartupTimeoutMs:
-        overrides.reaStartupTimeoutMs || sanitizePathInput(process.env.REA_GHIDRA_STARTUP_TIMEOUT_MS),
+        overrides.reaStartupTimeoutMs ||
+        sanitizePathInput(process.env.REA_GHIDRA_STARTUP_TIMEOUT_MS) ||
+        '330000',
       reaDecompileTimeoutSec:
         overrides.reaDecompileTimeoutSec ||
-        sanitizePathInput(process.env.REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS),
+        sanitizePathInput(process.env.REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS) ||
+        '60',
       reaAnalysisProvider:
-        overrides.reaAnalysisProvider || sanitizePathInput(process.env.REA_ANALYSIS_PROVIDER),
+        overrides.reaAnalysisProvider ||
+        sanitizePathInput(process.env.REA_ANALYSIS_PROVIDER) ||
+        'auto',
+      reaLogLevel:
+        overrides.reaLogLevel ||
+        sanitizePathInput(process.env.REA_LOG_LEVEL) ||
+        'info',
       hopperPath,
     },
     paths: {

@@ -1,7 +1,15 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Cpu, Save, SlidersHorizontal, XCircle } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Cpu,
+  RefreshCw,
+  Save,
+  SlidersHorizontal,
+  XCircle,
+} from 'lucide-react';
 import {
   AcquisitionMethod,
   HOST_OS_OPTIONS,
@@ -18,6 +26,10 @@ import {
   validateEngineEnv,
   validateNodeVersion,
 } from '@/lib/rea-engine';
+import {
+  saveWorkbenchEnvConfig,
+  useWorkbenchEnvConfig,
+} from '@/lib/workbench-env-store';
 import { saveSystemConfigToFirestore } from '@/lib/firebase';
 import { useFirebase } from './FirebaseProvider';
 import { CodeArtifactBox } from './CodeArtifactBox';
@@ -28,10 +40,11 @@ export function SetupAndEngineView({
   onSavedToast: (msg: string) => void;
 }) {
   const { user, signInWithGoogle } = useFirebase();
+  const workbenchEnv = useWorkbenchEnvConfig();
   const [subTab, setSubTab] = useState<'setup' | 'engines'>('setup');
 
   // Host & Runtime Checker
-  const [hostOs, setHostOs] = useState<HostOsId>('windows_11_x64');
+  const [hostOs, setHostOs] = useState<HostOsId>(workbenchEnv.targetOs || 'windows_11_x64');
   const [linuxDistro, setLinuxDistro] = useState<LinuxDistroId>('ubuntu_24_04');
   const [nodeVerInput, setNodeVerInput] = useState('22.23.4');
 
@@ -48,14 +61,26 @@ export function SetupAndEngineView({
   const [claudeProfileDir, setClaudeProfileDir] = useState('.claude-rea');
 
   // Engine Configurator state
-  const [provider, setProvider] = useState<'ghidra' | 'hopper'>('ghidra');
+  const [provider, setProvider] = useState<'ghidra' | 'hopper'>(
+    workbenchEnv.reaAnalysisProvider === 'hopper' ? 'hopper' : 'ghidra'
+  );
   const [ghidraVersion, setGhidraVersion] = useState('12.2.0');
   const [targetArch, setTargetArch] = useState<'x86_64' | 'arm64' | 'unknown'>('x86_64');
-  const [ghidraInstallDir, setGhidraInstallDir] = useState('C:\\tools\\ghidra_12.2_PUBLIC');
-  const [javaHome, setJavaHome] = useState('C:\\Program Files\\Java\\jdk-25');
-  const [ghidraStartupTimeoutMs, setGhidraStartupTimeoutMs] = useState('330000');
-  const [ghidraDecompileTimeoutSec, setGhidraDecompileTimeoutSec] = useState('60');
-  const [ghidraMaxMem, setGhidraMaxMem] = useState('2G');
+  const [ghidraInstallDir, setGhidraInstallDir] = useState(
+    workbenchEnv.ghidraPath || 'C:\\tools\\ghidra_12.2_PUBLIC'
+  );
+  const [javaHome, setJavaHome] = useState(
+    workbenchEnv.javaHome || 'C:\\Program Files\\Java\\jdk-25'
+  );
+  const [ghidraStartupTimeoutMs, setGhidraStartupTimeoutMs] = useState(
+    workbenchEnv.reaStartupTimeoutMs || '330000'
+  );
+  const [ghidraDecompileTimeoutSec, setGhidraDecompileTimeoutSec] = useState(
+    workbenchEnv.reaDecompileTimeoutSec || '60'
+  );
+  const [ghidraMaxMem, setGhidraMaxMem] = useState(
+    workbenchEnv.ghidraHeadlessMaxMem || '2G'
+  );
   const [ghidraReuseMode, setGhidraReuseMode] = useState<'fresh' | 'checkpoint' | 'existing_project'>('fresh');
   const [ghidraCheckpointDir, setGhidraCheckpointDir] = useState('/var/tmp/rea-checkpoints');
   const [ghidraCheckpointSaveWaitMs, setGhidraCheckpointSaveWaitMs] = useState('30000');
@@ -65,12 +90,26 @@ export function SetupAndEngineView({
   const [ghidraCompilerSpecId, setGhidraCompilerSpecId] = useState('');
   const [ghidraSeedFile, setGhidraSeedFile] = useState('');
   const [ghidraDisabledAnalyzers, setGhidraDisabledAnalyzers] = useState('');
-  const [hopperLauncherPath, setHopperLauncherPath] = useState('');
+  const [hopperLauncherPath, setHopperLauncherPath] = useState(workbenchEnv.hopperPath || '');
   const [hopperStartupTimeoutMs, setHopperStartupTimeoutMs] = useState('120000');
   const [hopperDemoDialogTimeoutMs, setHopperDemoDialogTimeoutMs] = useState('10000');
   const [hopperLoaderArgsJson, setHopperLoaderArgsJson] = useState('');
 
   const [saving, setSaving] = useState(false);
+
+  const handleSyncWorkbenchEnv = () => {
+    saveWorkbenchEnvConfig({
+      targetOs: hostOs,
+      ghidraPath: ghidraInstallDir,
+      javaHome,
+      hopperPath: hopperLauncherPath,
+      ghidraHeadlessMaxMem: ghidraMaxMem,
+      reaStartupTimeoutMs: ghidraStartupTimeoutMs,
+      reaDecompileTimeoutSec: ghidraDecompileTimeoutSec,
+      reaAnalysisProvider: provider,
+    });
+    onSavedToast('Synced Engine Configurator variables with Active Workbench Env.');
+  };
 
   const nodeCheck = useMemo(() => validateNodeVersion(nodeVerInput), [nodeVerInput]);
   const hopperCheck = useMemo(() => evaluateHopperEligibility(hostOs, linuxDistro), [hostOs, linuxDistro]);
@@ -207,7 +246,15 @@ export function SetupAndEngineView({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleSyncWorkbenchEnv}
+            className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Sync Active Workbench Env
+          </button>
           <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
             <button
               type="button"

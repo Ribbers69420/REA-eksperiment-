@@ -24,10 +24,12 @@ import type {
 import { generateCrossPlatformInstallers } from '@/lib/installer-generator';
 import { REA_LATEST_PIN } from '@/lib/rea-catalog';
 import {
+  formatWorkbenchEnvExports,
   getWorkbenchEnvConfigSnapshot,
   saveWorkbenchEnvConfig,
   useWorkbenchEnvConfig,
 } from '@/lib/workbench-env-store';
+import type { NormalizedEnvConfig } from '@/lib/self-heal-engine';
 import { appendWorkbenchActivity } from '@/lib/workbench-activity-store';
 import type { SelfHealReport } from '@/lib/self-heal-engine';
 import { ReadinessTopology3D } from './ReadinessTopology3D';
@@ -94,6 +96,11 @@ export function AiReadinessDashboard({
     ghidraPath?: string;
     javaHome?: string;
     hopperPath?: string;
+    ghidraHeadlessMaxMem?: string;
+    reaStartupTimeoutMs?: string;
+    reaDecompileTimeoutSec?: string;
+    reaAnalysisProvider?: NormalizedEnvConfig['reaAnalysisProvider'];
+    reaLogLevel?: NormalizedEnvConfig['reaLogLevel'];
   }>({});
 
   const detectedGhidra =
@@ -106,11 +113,59 @@ export function AiReadinessDashboard({
   const ghidraPath = draftPaths.ghidraPath ?? (persistedEnv.ghidraPath || detectedGhidra);
   const javaHome = draftPaths.javaHome ?? (persistedEnv.javaHome || detectedJava);
   const hopperPath = draftPaths.hopperPath ?? (persistedEnv.hopperPath || detectedHopper);
+  const ghidraHeadlessMaxMem =
+    draftPaths.ghidraHeadlessMaxMem ?? persistedEnv.ghidraHeadlessMaxMem;
+  const reaStartupTimeoutMs =
+    draftPaths.reaStartupTimeoutMs ?? persistedEnv.reaStartupTimeoutMs;
+  const reaDecompileTimeoutSec =
+    draftPaths.reaDecompileTimeoutSec ?? persistedEnv.reaDecompileTimeoutSec;
+  const reaAnalysisProvider =
+    draftPaths.reaAnalysisProvider ?? persistedEnv.reaAnalysisProvider;
+  const reaLogLevel = draftPaths.reaLogLevel ?? persistedEnv.reaLogLevel;
 
   const [selectedToolId, setSelectedToolId] = useState<ExternalToolCheck['id'] | null>(null);
   const [showScriptCode, setShowScriptCode] = useState(false);
+  const [showEnvExporter, setShowEnvExporter] = useState(false);
+  const [envExportFormat, setEnvExportFormat] = useState<'dotenv' | 'powershell' | 'posix' | 'mcpJson'>('dotenv');
   const onReportUpdatedRef = React.useRef(onReportUpdated);
   const hasInitialReportRef = React.useRef(Boolean(initialReport));
+
+  const envExportBundle = useMemo(
+    () =>
+      formatWorkbenchEnvExports(
+        {
+          targetOs: report?.hostOsId || persistedEnv.targetOs,
+          ghidraPath,
+          javaHome,
+          hopperPath,
+          ghidraHeadlessMaxMem,
+          reaStartupTimeoutMs,
+          reaDecompileTimeoutSec,
+          reaAnalysisProvider,
+          reaLogLevel,
+        },
+        {
+          ghidraPath: detectedGhidra,
+          javaHome: detectedJava,
+          hopperPath: detectedHopper,
+        }
+      ),
+    [
+      report?.hostOsId,
+      persistedEnv.targetOs,
+      ghidraPath,
+      javaHome,
+      hopperPath,
+      ghidraHeadlessMaxMem,
+      reaStartupTimeoutMs,
+      reaDecompileTimeoutSec,
+      reaAnalysisProvider,
+      reaLogLevel,
+      detectedGhidra,
+      detectedJava,
+      detectedHopper,
+    ]
+  );
 
   useEffect(() => {
     onReportUpdatedRef.current = onReportUpdated;
@@ -138,6 +193,7 @@ export function AiReadinessDashboard({
             reaStartupTimeoutMs: initEnv.reaStartupTimeoutMs,
             reaDecompileTimeoutSec: initEnv.reaDecompileTimeoutSec,
             reaAnalysisProvider: initEnv.reaAnalysisProvider,
+            reaLogLevel: initEnv.reaLogLevel,
           }),
         })
       : fetch('/api/readiness', { cache: 'no-store' });
@@ -187,26 +243,39 @@ export function AiReadinessDashboard({
     ghidraPath: string;
     javaHome: string;
     hopperPath: string;
+    ghidraHeadlessMaxMem?: string;
+    reaStartupTimeoutMs?: string;
+    reaDecompileTimeoutSec?: string;
+    reaAnalysisProvider?: NormalizedEnvConfig['reaAnalysisProvider'];
+    reaLogLevel?: NormalizedEnvConfig['reaLogLevel'];
   }) => {
     setError(null);
     setRunningValidation(true);
     const started = performance.now();
     try {
-      const targetPaths = overrides ?? { ghidraPath, javaHome, hopperPath };
-      saveWorkbenchEnvConfig({
-        ghidraPath: targetPaths.ghidraPath,
-        javaHome: targetPaths.javaHome,
-        hopperPath: targetPaths.hopperPath,
-      });
+      const targetConfig = {
+        ghidraPath: overrides?.ghidraPath ?? ghidraPath,
+        javaHome: overrides?.javaHome ?? javaHome,
+        hopperPath: overrides?.hopperPath ?? hopperPath,
+        ghidraHeadlessMaxMem: overrides?.ghidraHeadlessMaxMem ?? ghidraHeadlessMaxMem,
+        reaStartupTimeoutMs: overrides?.reaStartupTimeoutMs ?? reaStartupTimeoutMs,
+        reaDecompileTimeoutSec: overrides?.reaDecompileTimeoutSec ?? reaDecompileTimeoutSec,
+        reaAnalysisProvider: overrides?.reaAnalysisProvider ?? reaAnalysisProvider,
+        reaLogLevel: overrides?.reaLogLevel ?? reaLogLevel,
+      };
+      const saved = saveWorkbenchEnvConfig(targetConfig);
       const res = await fetch('/api/readiness', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...targetPaths,
-          ghidraHeadlessMaxMem: persistedEnv.ghidraHeadlessMaxMem,
-          reaStartupTimeoutMs: persistedEnv.reaStartupTimeoutMs,
-          reaDecompileTimeoutSec: persistedEnv.reaDecompileTimeoutSec,
-          reaAnalysisProvider: persistedEnv.reaAnalysisProvider,
+          ghidraPath: saved.ghidraPath,
+          javaHome: saved.javaHome,
+          hopperPath: saved.hopperPath,
+          ghidraHeadlessMaxMem: saved.ghidraHeadlessMaxMem,
+          reaStartupTimeoutMs: saved.reaStartupTimeoutMs,
+          reaDecompileTimeoutSec: saved.reaDecompileTimeoutSec,
+          reaAnalysisProvider: saved.reaAnalysisProvider,
+          reaLogLevel: saved.reaLogLevel,
         }),
       });
       const data = await res.json();
@@ -238,7 +307,7 @@ export function AiReadinessDashboard({
         output: nextReport.validationTranscript,
       });
       onToast(
-        `Cross-platform validation complete — AI Readiness: ${nextReport.overallScore}% (${nextReport.overallStatus.toUpperCase()}).`
+        `Environment variables synced & validated — AI Readiness: ${nextReport.overallScore}% (${nextReport.overallStatus.toUpperCase()}).`
       );
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Validation request failed.';
@@ -395,26 +464,44 @@ export function AiReadinessDashboard({
             />
           </section>
 
-          {/* External Tools & Dependencies Verification Section */}
+          {/* External Tools & Environment Variable Overrides Section */}
           <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-slate-100">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <FolderSearch className="w-4 h-4 text-blue-700 shrink-0" />
                   <h2 className="text-sm font-semibold text-slate-900">
-                    External Tool &amp; Dependency Verification
+                    External Tool &amp; Runtime Environment Variables
                   </h2>
                 </div>
                 <p className="text-xs text-slate-600">
-                  Optionally enter custom Ghidra, JDK, or Hopper paths to probe them directly on the server alongside live environment defaults.
+                  Configure and verify Ghidra, JDK, Hopper paths and REA tuning variables. Changes persist across the entire workbench.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
-                    setDraftPaths({ ghidraPath: '', javaHome: '', hopperPath: '' });
-                    handleRunValidation({ ghidraPath: '', javaHome: '', hopperPath: '' });
+                    setDraftPaths({
+                      ghidraPath: '',
+                      javaHome: '',
+                      hopperPath: '',
+                      ghidraHeadlessMaxMem: '2G',
+                      reaStartupTimeoutMs: '330000',
+                      reaDecompileTimeoutSec: '60',
+                      reaAnalysisProvider: 'auto',
+                      reaLogLevel: 'info',
+                    });
+                    handleRunValidation({
+                      ghidraPath: '',
+                      javaHome: '',
+                      hopperPath: '',
+                      ghidraHeadlessMaxMem: '2G',
+                      reaStartupTimeoutMs: '330000',
+                      reaDecompileTimeoutSec: '60',
+                      reaAnalysisProvider: 'auto',
+                      reaLogLevel: 'info',
+                    });
                   }}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
                 >
@@ -495,6 +582,121 @@ export function AiReadinessDashboard({
               </div>
             </div>
 
+            {/* Runtime Tuning Environment Variables */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-1">
+              <div>
+                <label
+                  htmlFor="readiness-max-mem"
+                  className="block text-xs font-medium text-slate-700 mb-1"
+                >
+                  GHIDRA_HEADLESS_MAXMEM
+                </label>
+                <input
+                  id="readiness-max-mem"
+                  type="text"
+                  value={ghidraHeadlessMaxMem}
+                  onChange={(e) =>
+                    setDraftPaths((prev) => ({
+                      ...prev,
+                      ghidraHeadlessMaxMem: e.target.value,
+                    }))
+                  }
+                  placeholder="2G"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="readiness-startup-timeout"
+                  className="block text-xs font-medium text-slate-700 mb-1"
+                >
+                  REA_GHIDRA_STARTUP_TIMEOUT_MS
+                </label>
+                <input
+                  id="readiness-startup-timeout"
+                  type="text"
+                  value={reaStartupTimeoutMs}
+                  onChange={(e) =>
+                    setDraftPaths((prev) => ({
+                      ...prev,
+                      reaStartupTimeoutMs: e.target.value,
+                    }))
+                  }
+                  placeholder="330000"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="readiness-decompile-timeout"
+                  className="block text-xs font-medium text-slate-700 mb-1"
+                >
+                  REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS
+                </label>
+                <input
+                  id="readiness-decompile-timeout"
+                  type="text"
+                  value={reaDecompileTimeoutSec}
+                  onChange={(e) =>
+                    setDraftPaths((prev) => ({
+                      ...prev,
+                      reaDecompileTimeoutSec: e.target.value,
+                    }))
+                  }
+                  placeholder="60"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor="readiness-provider"
+                  className="block text-xs font-medium text-slate-700 mb-1"
+                >
+                  REA_ANALYSIS_PROVIDER
+                </label>
+                <select
+                  id="readiness-provider"
+                  value={reaAnalysisProvider}
+                  onChange={(e) =>
+                    setDraftPaths((prev) => ({
+                      ...prev,
+                      reaAnalysisProvider: e.target.value as NormalizedEnvConfig['reaAnalysisProvider'],
+                    }))
+                  }
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                >
+                  <option value="auto">auto (default)</option>
+                  <option value="ghidra">ghidra</option>
+                  <option value="hopper">hopper</option>
+                  <option value="static">static (engine-free)</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="readiness-log-level"
+                  className="block text-xs font-medium text-slate-700 mb-1"
+                >
+                  REA_LOG_LEVEL
+                </label>
+                <select
+                  id="readiness-log-level"
+                  value={reaLogLevel}
+                  onChange={(e) =>
+                    setDraftPaths((prev) => ({
+                      ...prev,
+                      reaLogLevel: e.target.value as NormalizedEnvConfig['reaLogLevel'],
+                    }))
+                  }
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                >
+                  <option value="info">info (default)</option>
+                  <option value="debug">debug</option>
+                  <option value="warn">warn</option>
+                  <option value="error">error</option>
+                </select>
+              </div>
+            </div>
+
             {/* 6 External Tool Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
               {report.toolChecks.map((tool) => {
@@ -547,14 +749,80 @@ export function AiReadinessDashboard({
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             {/* Local Environment Variables Table */}
             <section className="xl:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200">
-                <h2 className="text-sm font-semibold text-slate-900">
-                  Local Environment Variables Status
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Allowlisted REA &amp; AI runtime environment variables probed safely on the server
-                </p>
+              <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-semibold text-slate-900">
+                    Local Environment Variables Status
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Allowlisted REA &amp; AI runtime environment variables probed safely on the server
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowEnvExporter((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors whitespace-nowrap shrink-0"
+                >
+                  <FileCode2 className="w-3.5 h-3.5" />
+                  {showEnvExporter ? 'Hide Env Export' : 'Export .env / PS1 / SH / MCP'}
+                </button>
               </div>
+
+              {showEnvExporter && (
+                <div className="p-4 bg-slate-50 border-b border-slate-200 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-800">
+                      Export Active Environment Variables
+                    </span>
+                    <div className="inline-flex bg-white p-0.5 rounded-md border border-slate-200">
+                      {(
+                        [
+                          { id: 'dotenv', label: '.env' },
+                          { id: 'powershell', label: 'PowerShell (.ps1)' },
+                          { id: 'posix', label: 'POSIX (.sh)' },
+                          { id: 'mcpJson', label: 'MCP env JSON' },
+                        ] as const
+                      ).map((fmt) => (
+                        <button
+                          key={fmt.id}
+                          type="button"
+                          onClick={() => setEnvExportFormat(fmt.id)}
+                          className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors ${
+                            envExportFormat === fmt.id
+                              ? 'bg-blue-700 text-white'
+                              : 'text-slate-600 hover:text-slate-900'
+                          }`}
+                        >
+                          {fmt.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <CodeArtifactBox
+                    filename={
+                      envExportFormat === 'dotenv'
+                        ? '.env.local'
+                        : envExportFormat === 'powershell'
+                        ? 'rea-env.ps1'
+                        : envExportFormat === 'posix'
+                        ? 'rea-env.sh'
+                        : 'rea-mcp-env.json'
+                    }
+                    languageLabel={
+                      envExportFormat === 'dotenv'
+                        ? 'Dotenv File'
+                        : envExportFormat === 'powershell'
+                        ? 'Windows 11 PowerShell Session'
+                        : envExportFormat === 'posix'
+                        ? 'Linux / macOS Shell Profile'
+                        : 'MCP Client Environment Block'
+                    }
+                    code={envExportBundle[envExportFormat]}
+                    maxHeightClass="max-h-[240px]"
+                  />
+                </div>
+              )}
+
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>

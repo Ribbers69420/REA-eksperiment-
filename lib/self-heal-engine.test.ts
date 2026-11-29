@@ -8,13 +8,15 @@ import {
 } from './self-heal-engine';
 import { buildReadinessReport } from './readiness-engine';
 
+import { formatWorkbenchEnvExports } from './workbench-env-store';
+
 test('sanitizeWorkbenchPath strips quotes, newlines, and caps overly long input', () => {
   assert.equal(sanitizeWorkbenchPath('  "/opt/ghidra_12.2_PUBLIC"\r\n '), '/opt/ghidra_12.2_PUBLIC');
   assert.equal(sanitizeWorkbenchPath("'C:\\tools\\jdk-25'"), 'C:\\tools\\jdk-25');
   assert.equal(sanitizeWorkbenchPath('a'.repeat(600)).length, 512);
 });
 
-test('autoCorrectEnvConfig repairs invalid heap, out-of-bounds timeouts, Windows Hopper path, and bad provider', () => {
+test('autoCorrectEnvConfig repairs invalid heap, out-of-bounds timeouts, Windows Hopper path, bad provider, and log level', () => {
   const result = autoCorrectEnvConfig({
     targetOs: 'windows_11_x64',
     ghidraPath: '"C:\\tools\\ghidra_12.2_PUBLIC"',
@@ -24,6 +26,7 @@ test('autoCorrectEnvConfig repairs invalid heap, out-of-bounds timeouts, Windows
     reaStartupTimeoutMs: '999999999999',
     reaDecompileTimeoutSec: '0',
     reaAnalysisProvider: 'unknown_engine',
+    reaLogLevel: 'verbose_bad',
   });
 
   assert.equal(result.normalized.ghidraPath, 'C:\\tools\\ghidra_12.2_PUBLIC');
@@ -32,7 +35,15 @@ test('autoCorrectEnvConfig repairs invalid heap, out-of-bounds timeouts, Windows
   assert.equal(result.normalized.reaStartupTimeoutMs, '330000');
   assert.equal(result.normalized.reaDecompileTimeoutSec, '60');
   assert.equal(result.normalized.reaAnalysisProvider, 'auto');
-  assert.ok(result.corrections.length >= 5);
+  assert.equal(result.normalized.reaLogLevel, 'info');
+  assert.ok(result.corrections.length >= 6);
+
+  const exported = formatWorkbenchEnvExports(result.normalized);
+  assert.match(exported.dotenv, /GHIDRA_INSTALL_DIR=/);
+  assert.match(exported.dotenv, /REA_LOG_LEVEL="info"/);
+  assert.match(exported.powershell, /\$env:GHIDRA_HEADLESS_MAXMEM = '2G'/);
+  assert.match(exported.posix, /export REA_ANALYSIS_PROVIDER='auto'/);
+  assert.match(exported.mcpJson, /"REA_GHIDRA_STARTUP_TIMEOUT_MS": "330000"/);
 });
 
 test('buildSelfHealReport detects runtime/dependency issues and scores 100% when clean', () => {

@@ -40,6 +40,7 @@ export interface PersistedEnvConfigInput {
   reaStartupTimeoutMs?: string;
   reaDecompileTimeoutSec?: string;
   reaAnalysisProvider?: string;
+  reaLogLevel?: string;
 }
 
 export interface NormalizedEnvConfig {
@@ -51,6 +52,7 @@ export interface NormalizedEnvConfig {
   reaStartupTimeoutMs: string;
   reaDecompileTimeoutSec: string;
   reaAnalysisProvider: 'auto' | 'ghidra' | 'hopper' | 'static';
+  reaLogLevel: 'debug' | 'info' | 'warn' | 'error';
 }
 
 export interface ConfigAutoCorrectionResult {
@@ -96,6 +98,7 @@ export interface SelfHealReport {
 }
 
 const VALID_PROVIDERS = new Set(['auto', 'ghidra', 'hopper', 'static']);
+const VALID_LOG_LEVELS = new Set(['debug', 'info', 'warn', 'error']);
 const VALID_OS = new Set([
   'windows_11_x64',
   'macos_arm64',
@@ -231,6 +234,19 @@ export function autoCorrectEnvConfig(
     });
   }
 
+  const rawLogLevel = (input.reaLogLevel ?? 'info').trim().toLowerCase();
+  const reaLogLevel = (
+    VALID_LOG_LEVELS.has(rawLogLevel) ? rawLogLevel : 'info'
+  ) as NormalizedEnvConfig['reaLogLevel'];
+  if (rawLogLevel && rawLogLevel !== reaLogLevel) {
+    corrections.push({
+      field: 'reaLogLevel',
+      previous: rawLogLevel,
+      corrected: 'info',
+      reason: 'Reset invalid REA_LOG_LEVEL value to "info".',
+    });
+  }
+
   return {
     normalized: {
       targetOs,
@@ -241,6 +257,7 @@ export function autoCorrectEnvConfig(
       reaStartupTimeoutMs,
       reaDecompileTimeoutSec,
       reaAnalysisProvider,
+      reaLogLevel,
     },
     corrections,
   };
@@ -284,6 +301,7 @@ const CONFIG = ${JSON.stringify(
       REA_GHIDRA_STARTUP_TIMEOUT_MS: config.reaStartupTimeoutMs,
       REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS: config.reaDecompileTimeoutSec,
       REA_ANALYSIS_PROVIDER: config.reaAnalysisProvider,
+      REA_LOG_LEVEL: config.reaLogLevel,
     },
     null,
     2

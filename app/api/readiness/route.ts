@@ -26,6 +26,7 @@ export async function POST(req: NextRequest) {
       reaStartupTimeoutMs: sanitizePathInput(body?.reaStartupTimeoutMs),
       reaDecompileTimeoutSec: sanitizePathInput(body?.reaDecompileTimeoutSec),
       reaAnalysisProvider: sanitizePathInput(body?.reaAnalysisProvider),
+      reaLogLevel: sanitizePathInput(body?.reaLogLevel),
     };
     const snapshot = collectHostProbe(overrides);
     const report = buildReadinessReport(snapshot);

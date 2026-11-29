@@ -206,6 +206,7 @@ function buildConsistentReadiness(envInput: PersistedEnvConfigInput) {
     reaStartupTimeoutMs: normalized.reaStartupTimeoutMs,
     reaDecompileTimeoutSec: normalized.reaDecompileTimeoutSec,
     reaAnalysisProvider: normalized.reaAnalysisProvider,
+    reaLogLevel: normalized.reaLogLevel,
   });
   return {
     readiness: buildReadinessReport(snapshot),
@@ -259,6 +260,10 @@ export async function POST(req: NextRequest) {
             reaAnalysisProvider:
               typeof body.envConfig.reaAnalysisProvider === 'string'
                 ? body.envConfig.reaAnalysisProvider
+                : undefined,
+            reaLogLevel:
+              typeof body.envConfig.reaLogLevel === 'string'
+                ? body.envConfig.reaLogLevel
                 : undefined,
           }
         : {};
