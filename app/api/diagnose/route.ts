@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ThinkingLevel } from '@google/genai';
-import { getGeminiClient } from '@/lib/gemini';
+import {
+  FALLBACK_GEMINI_MODEL,
+  PRIMARY_GEMINI_MODEL,
+  classifyGeminiError,
+  getGeminiClient,
+  runGeminiWithRetry,
+} from '@/lib/gemini';
 
 const SYSTEM_INSTRUCTION = `You are a Principal Reverse-Engineering Systems Engineer specializing in morluto/rea (Reverse Engineer Anything), Windows 11 offline air-gapped deployments (Ghidra 12.2+ P0, JDK 25+, NTFS/ReFS DACLs, Job Objects, local stdio MCP for llama.cpp/LM Studio), macOS/Linux Hopper & Ghidra setups, and MCP client troubleshooting.
 
@@ -12,7 +18,7 @@ Keep the output crisp, structured with clean Markdown headings, and completely f
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as {
+    const body = (await req.json().catch(() => ({}))) as {
       diagnosticInput?: unknown;
       hostOs?: unknown;
       context?: unknown;
@@ -42,16 +48,25 @@ export async function POST(req: NextRequest) {
       .filter(Boolean)
       .join('\n\n');
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-4-hydrogen',
-      contents: prompt,
-      config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
-        thinkingConfig: {
-          thinkingLevel: ThinkingLevel.HIGH,
-        },
-      },
-    });
+    const { result: response, model } = await runGeminiWithRetry(
+      (activeModel) =>
+        ai.models.generateContent({
+          model: activeModel,
+          contents: prompt,
+          config: {
+            systemInstruction: SYSTEM_INSTRUCTION,
+            ...(activeModel === PRIMARY_GEMINI_MODEL
+              ? { thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH } }
+              : {}),
+          },
+        }),
+      {
+        primaryModel: PRIMARY_GEMINI_MODEL,
+        fallbackModel: FALLBACK_GEMINI_MODEL,
+        retriesPerModel: 1,
+        baseDelayMs: 700,
+      }
+    );
 
     const analysis = response.text?.trim() || '';
     if (!analysis) {
@@ -63,13 +78,23 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       analysis,
-      model: 'gemini-4-hydrogen',
-      thinkingLevel: 'HIGH',
+      model,
+      thinkingLevel: model === PRIMARY_GEMINI_MODEL ? 'HIGH' : 'DEFAULT',
     });
   } catch (error) {
-    console.error('Diagnose API error:', error);
-    const message =
-      error instanceof Error ? error.message : 'Unable to complete deep diagnostic analysis.';
-    return NextResponse.json({ error: message }, { status: 500 });
+    const classified = classifyGeminiError(error);
+    if (classified.status === 429 || classified.status === 503) {
+      console.warn(`Diagnose API ${classified.code} (${classified.status})`);
+    } else {
+      console.error(`Diagnose API error (${classified.code}):`, classified.message);
+    }
+    return NextResponse.json(
+      {
+        error: classified.message,
+        code: classified.code,
+        retryable: classified.retryable,
+      },
+      { status: classified.status }
+    );
   }
 }

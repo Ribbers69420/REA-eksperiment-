@@ -49,7 +49,11 @@ export function DoctorAndResearchView({
   const [diagnosticInput, setDiagnosticInput] = useState(DOCTOR_PRESETS[0].payload);
   const [operatorContext, setOperatorContext] = useState('');
   const [diagLoading, setDiagLoading] = useState(false);
-  const [diagError, setDiagError] = useState<string | null>(null);
+  const [diagError, setDiagError] = useState<{
+    message: string;
+    code?: string;
+    retryable?: boolean;
+  } | null>(null);
   const [diagResult, setDiagResult] = useState<{
     analysis: string;
     model: string;
@@ -60,7 +64,11 @@ export function DoctorAndResearchView({
   // Grounding Research state
   const [researchQuery, setResearchQuery] = useState(GROUNDED_PRESETS[0]);
   const [researchLoading, setResearchLoading] = useState(false);
-  const [researchError, setResearchError] = useState<string | null>(null);
+  const [researchError, setResearchError] = useState<{
+    message: string;
+    code?: string;
+    retryable?: boolean;
+  } | null>(null);
   const [researchResult, setResearchResult] = useState<{
     answer: string;
     sources: { title: string; uri: string }[];
@@ -73,11 +81,10 @@ export function DoctorAndResearchView({
     [diagnosticInput]
   );
 
-  const handleRunDeepDiagnosis = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const runDeepDiagnosis = async () => {
     setDiagError(null);
     if (!diagnosticInput.trim()) {
-      setDiagError('Paste a rea doctor --json report or CLI error log first.');
+      setDiagError({ message: 'Paste a rea doctor --json report or CLI error log first.' });
       return;
     }
     setDiagLoading(true);
@@ -91,16 +98,30 @@ export function DoctorAndResearchView({
           context: operatorContext,
         }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.error || 'Diagnostic request failed.');
+        setDiagError({
+          message:
+            typeof data?.error === 'string' ? data.error : 'Diagnostic request failed.',
+          code: typeof data?.code === 'string' ? data.code : undefined,
+          retryable: Boolean(data?.retryable || res.status === 429 || res.status === 503),
+        });
+        return;
       }
       setDiagResult(data);
     } catch (err) {
-      setDiagError(err instanceof Error ? err.message : 'Unable to run deep diagnostic.');
+      setDiagError({
+        message: err instanceof Error ? err.message : 'Unable to run deep diagnostic.',
+        retryable: true,
+      });
     } finally {
       setDiagLoading(false);
     }
+  };
+
+  const handleRunDeepDiagnosis = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runDeepDiagnosis();
   };
 
   const handleSaveDoctorRunbook = async () => {
@@ -120,17 +141,20 @@ export function DoctorAndResearchView({
       });
       onSavedToast('Saved diagnostic runbook to your workspace.');
     } catch (err) {
-      setDiagError(err instanceof Error ? err.message : 'Failed to save runbook.');
+      setDiagError({
+        message: err instanceof Error ? err.message : 'Failed to save runbook.',
+      });
     } finally {
       setSavingDiag(false);
     }
   };
 
-  const handleRunResearch = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const runResearchQuery = async () => {
     setResearchError(null);
     if (!researchQuery.trim()) {
-      setResearchError('Enter a question to verify via live Google Search grounding.');
+      setResearchError({
+        message: 'Enter a question to verify via live Google Search grounding.',
+      });
       return;
     }
     setResearchLoading(true);
@@ -140,16 +164,32 @@ export function DoctorAndResearchView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ query: researchQuery }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data?.error || 'Live search grounding request failed.');
+        setResearchError({
+          message:
+            typeof data?.error === 'string'
+              ? data.error
+              : 'Live search grounding request failed.',
+          code: typeof data?.code === 'string' ? data.code : undefined,
+          retryable: Boolean(data?.retryable || res.status === 429 || res.status === 503),
+        });
+        return;
       }
       setResearchResult(data);
     } catch (err) {
-      setResearchError(err instanceof Error ? err.message : 'Search grounding failed.');
+      setResearchError({
+        message: err instanceof Error ? err.message : 'Search grounding failed.',
+        retryable: true,
+      });
     } finally {
       setResearchLoading(false);
     }
+  };
+
+  const handleRunResearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await runResearchQuery();
   };
 
   const handleSaveResearchRunbook = async () => {
@@ -169,7 +209,9 @@ export function DoctorAndResearchView({
       });
       onSavedToast('Saved grounded research briefing to your workspace.');
     } catch (err) {
-      setResearchError(err instanceof Error ? err.message : 'Failed to save briefing.');
+      setResearchError({
+        message: err instanceof Error ? err.message : 'Failed to save briefing.',
+      });
     } finally {
       setSavingResearch(false);
     }
@@ -309,8 +351,25 @@ export function DoctorAndResearchView({
               </div>
 
               {diagError && (
-                <div className="p-3 text-xs text-red-800 bg-red-50 border border-red-200 rounded-md">
-                  {diagError}
+                <div
+                  role="alert"
+                  className={`p-3 text-xs border rounded-md space-y-2 ${
+                    diagError.code === 'RESOURCE_EXHAUSTED'
+                      ? 'text-amber-900 bg-amber-50 border-amber-200'
+                      : 'text-red-800 bg-red-50 border-red-200'
+                  }`}
+                >
+                  <p className="leading-relaxed">{diagError.message}</p>
+                  {diagError.retryable && (
+                    <button
+                      type="button"
+                      onClick={runDeepDiagnosis}
+                      disabled={diagLoading}
+                      className="inline-flex items-center px-2.5 py-1 text-[11px] font-medium text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors"
+                    >
+                      Retry Analysis
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -485,8 +544,25 @@ export function DoctorAndResearchView({
               </div>
 
               {researchError && (
-                <div className="p-3 text-xs text-red-800 bg-red-50 border border-red-200 rounded-md">
-                  {researchError}
+                <div
+                  role="alert"
+                  className={`p-3 text-xs border rounded-md space-y-2 ${
+                    researchError.code === 'RESOURCE_EXHAUSTED'
+                      ? 'text-amber-900 bg-amber-50 border-amber-200'
+                      : 'text-red-800 bg-red-50 border-red-200'
+                  }`}
+                >
+                  <p className="leading-relaxed">{researchError.message}</p>
+                  {researchError.retryable && (
+                    <button
+                      type="button"
+                      onClick={runResearchQuery}
+                      disabled={researchLoading}
+                      className="inline-flex items-center px-2.5 py-1 text-[11px] font-medium text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors"
+                    >
+                      Retry Search
+                    </button>
+                  )}
                 </div>
               )}
 
