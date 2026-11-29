@@ -223,25 +223,25 @@ export function DoctorAndResearchView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
         <div className="space-y-1.5 max-w-3xl">
-          <p className="text-xs font-medium text-blue-700">
+          <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
             Deterministic Parser · Troubleshooting KB · High-Thinking Diagnostics · Google Search Grounding
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 text-balance">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
             Readiness Doctor, Troubleshooting KB &amp; Grounding
           </h1>
-          <p className="text-sm text-slate-600 leading-relaxed">
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
             Inspect <span className="font-mono">rea doctor --json</span> reports instantly, search Windows 11 recovery recipes (including <span className="font-mono">_npx</span> Issue #5259 and MSIX backups), run deep-thinking diagnostics, or look up live <span className="font-mono">morluto/rea</span> releases.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit max-w-full shrink-0">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-lg w-fit max-w-full shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab('doctor')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'doctor' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              activeTab === 'doctor' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             <Stethoscope className="w-3.5 h-3.5" />
@@ -251,7 +251,7 @@ export function DoctorAndResearchView({
             type="button"
             onClick={() => setActiveTab('kb')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'kb' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              activeTab === 'kb' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             <BookOpen className="w-3.5 h-3.5" />
@@ -261,7 +261,7 @@ export function DoctorAndResearchView({
             type="button"
             onClick={() => setActiveTab('research')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              activeTab === 'research' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              activeTab === 'research' ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs' : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             <Globe className="w-3.5 h-3.5" />
@@ -279,14 +279,14 @@ export function DoctorAndResearchView({
         />
       ) : activeTab === 'doctor' ? (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          <section className="xl:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-            <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-              <h2 className="text-sm font-semibold text-slate-900">Diagnostic Input</h2>
-              <span className="text-xs text-slate-500">Load sample or paste log</span>
+          <section className="xl:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
+            <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800/80">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Diagnostic Input</h2>
+              <span className="text-xs text-slate-500 dark:text-slate-400">Load sample or paste log</span>
             </div>
 
             <div className="space-y-1.5">
-              <p className="text-xs font-medium text-slate-700">Documented Failure Presets</p>
+              <p className="text-xs font-medium text-slate-700 dark:text-slate-300">Documented Failure Presets</p>
               <div className="grid grid-cols-1 gap-1.5">
                 {DOCTOR_PRESETS.map((preset) => (
                   <button
@@ -298,25 +298,25 @@ export function DoctorAndResearchView({
                       setDiagResult(null);
                       setDiagError(null);
                     }}
-                    className="text-left px-3 py-2 text-xs bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md transition-colors"
+                    className="text-left px-3 py-2 text-xs bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-800 rounded-md transition-colors"
                   >
-                    <div className="font-medium text-slate-900">{preset.label}</div>
-                    <div className="text-slate-500 mt-0.5 truncate">{preset.summary}</div>
+                    <div className="font-medium text-slate-900 dark:text-slate-100">{preset.label}</div>
+                    <div className="text-slate-500 dark:text-slate-400 mt-0.5 truncate">{preset.summary}</div>
                   </button>
                 ))}
               </div>
             </div>
 
-            <form onSubmit={handleRunDeepDiagnosis} className="space-y-3.5 pt-2 border-t border-slate-100">
+            <form onSubmit={handleRunDeepDiagnosis} className="space-y-3.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
               <div>
-                <label htmlFor="diag-os" className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="diag-os" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Host OS Context
                 </label>
                 <select
                   id="diag-os"
                   value={hostOs}
                   onChange={(e) => setHostOs(e.target.value as HostOsId)}
-                  className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md"
+                  className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md"
                 >
                   {HOST_OS_OPTIONS.map((o) => (
                     <option key={o.id} value={o.id}>
@@ -327,7 +327,7 @@ export function DoctorAndResearchView({
               </div>
 
               <div>
-                <label htmlFor="diag-log" className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="diag-log" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   rea doctor --json Output or CLI Error
                 </label>
                 <textarea
@@ -336,12 +336,12 @@ export function DoctorAndResearchView({
                   value={diagnosticInput}
                   onChange={(e) => setDiagnosticInput(e.target.value)}
                   placeholder="Paste JSON output from rea doctor --json or terminal error output..."
-                  className="w-full p-3 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full p-3 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
 
               <div>
-                <label htmlFor="diag-ctx" className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="diag-ctx" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Optional Operator Question / Context
                 </label>
                 <input
@@ -350,7 +350,7 @@ export function DoctorAndResearchView({
                   value={operatorContext}
                   onChange={(e) => setOperatorContext(e.target.value)}
                   placeholder="e.g. Running air-gapped on Windows 11 with LM Studio and Ghidra 12.2"
-                  className="w-full px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
 
@@ -359,8 +359,8 @@ export function DoctorAndResearchView({
                   role="alert"
                   className={`p-3 text-xs border rounded-md space-y-2 ${
                     diagError.code === 'RESOURCE_EXHAUSTED'
-                      ? 'text-amber-900 bg-amber-50 border-amber-200'
-                      : 'text-red-800 bg-red-50 border-red-200'
+                      ? 'text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70'
+                      : 'text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/70'
                   }`}
                 >
                   <p className="leading-relaxed">{diagError.message}</p>
@@ -369,7 +369,7 @@ export function DoctorAndResearchView({
                       type="button"
                       onClick={runDeepDiagnosis}
                       disabled={diagLoading}
-                      className="inline-flex items-center px-2.5 py-1 text-[11px] font-medium text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors"
+                      className="inline-flex items-center px-2.5 py-1 text-[11px] font-medium text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded transition-colors"
                     >
                       Retry Analysis
                     </button>
@@ -397,20 +397,20 @@ export function DoctorAndResearchView({
             </form>
           </section>
 
-          <section className="xl:col-span-7 space-y-5">
+          <section className="xl:col-span-7 min-w-0 space-y-5">
             {/* Instant Deterministic Findings */}
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-3.5">
-              <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-                <h2 className="text-sm font-semibold text-slate-900">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-3.5 overflow-hidden">
+              <div className="flex items-center justify-between pb-2.5 border-b border-slate-100 dark:border-slate-800/80">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Instant Rule-Engine Inspection
                 </h2>
-                <span className="text-xs font-mono text-slate-500">
+                <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
                   format: {parsedReport.format} · scope: {parsedReport.scopeMode}
                 </span>
               </div>
 
               {parsedReport.findings.length === 0 ? (
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Paste a report on the left to inspect failure codes and remediation commands.
                 </p>
               ) : (
@@ -430,23 +430,23 @@ export function DoctorAndResearchView({
                         key={idx}
                         className={`p-3.5 rounded-md border space-y-2 ${
                           finding.severity === 'error'
-                            ? 'bg-red-50/70 border-red-200'
+                            ? 'bg-red-50/70 dark:bg-red-950/40 border-red-200 dark:border-red-800/70'
                             : finding.severity === 'warning'
-                            ? 'bg-amber-50/70 border-amber-200'
-                            : 'bg-slate-50 border-slate-200'
+                            ? 'bg-amber-50/70 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70'
+                            : 'bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-800'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                          <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
                             {finding.severity === 'error' ? (
-                              <XCircle className="w-4 h-4 text-red-700 shrink-0" />
+                              <XCircle className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0" />
                             ) : finding.severity === 'warning' ? (
-                              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
+                              <AlertTriangle className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
                             ) : (
-                              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                              <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                             )}
                             <span>{finding.title}</span>
-                            <span className="font-mono text-[11px] font-normal text-slate-500">
+                            <span className="font-mono text-[11px] font-normal text-slate-500 dark:text-slate-400">
                               ({finding.code})
                             </span>
                           </div>
@@ -461,7 +461,7 @@ export function DoctorAndResearchView({
                                 });
                                 setActiveTab('kb');
                               }}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-white bg-slate-900 hover:bg-slate-800 rounded transition-colors whitespace-nowrap shrink-0"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 rounded transition-colors whitespace-nowrap shrink-0"
                             >
                               <Wrench className="w-3 h-3" />
                               {extractedNpxKey
@@ -470,10 +470,10 @@ export function DoctorAndResearchView({
                             </button>
                           )}
                         </div>
-                        <p className="text-xs text-slate-700 leading-relaxed">{finding.detail}</p>
-                        <ul className="space-y-1 pt-1 border-t border-slate-200/70">
+                        <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{finding.detail}</p>
+                        <ul className="space-y-1 pt-1 border-t border-slate-200/70 dark:border-slate-800">
                           {finding.remediation.map((step, sIdx) => (
-                            <li key={sIdx} className="text-xs font-mono text-slate-800">
+                            <li key={sIdx} className="text-xs font-mono text-slate-800 dark:text-slate-200">
                               {sIdx + 1}. {step}
                             </li>
                           ))}
@@ -486,13 +486,13 @@ export function DoctorAndResearchView({
             </div>
 
             {/* Deep Thinking Result */}
-            <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-              <div className="flex items-center justify-between gap-4 pb-2.5 border-b border-slate-100">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 overflow-hidden">
+              <div className="flex items-center justify-between gap-4 pb-2.5 border-b border-slate-100 dark:border-slate-800/80">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     Deep Reasoning Root-Cause Report
                   </h2>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Powered by server-side Gemini high-thinking mode
                   </p>
                 </div>
@@ -501,7 +501,7 @@ export function DoctorAndResearchView({
                     type="button"
                     onClick={handleSaveDoctorRunbook}
                     disabled={savingDiag}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 rounded-md transition-colors whitespace-nowrap shrink-0"
                   >
                     <Save className="w-3.5 h-3.5" />
                     {savingDiag ? 'Saving...' : 'Save Runbook'}
@@ -510,21 +510,21 @@ export function DoctorAndResearchView({
               </div>
 
               {diagResult ? (
-                <div className="space-y-3">
+                <div className="space-y-3 min-w-0">
                   {diagResult.fallback && diagResult.fallbackNotice && (
-                    <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                    <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-md">
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                       <span>{diagResult.fallbackNotice}</span>
                     </div>
                   )}
-                  <div className="prose prose-sm prose-slate max-w-none prose-pre:bg-slate-900 prose-pre:text-slate-100 prose-code:font-mono prose-code:text-xs">
+                  <div className="min-w-0 max-w-full break-words space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-slate-900 dark:[&_h2]:text-slate-100 [&_h2]:mt-4 [&_h2]:mb-1.5 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-slate-900 dark:[&_h3]:text-slate-100 [&_h3]:mt-3 [&_h3]:mb-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1 [&_pre]:overflow-x-auto [&_pre]:max-w-full [&_pre]:p-3.5 [&_pre]:rounded-md [&_pre]:bg-slate-900 dark:[&_pre]:bg-slate-950 [&_pre]:border [&_pre]:border-slate-800 [&_pre]:text-slate-100 [&_pre]:font-mono [&_pre]:text-xs [&_code]:font-mono [&_code]:text-xs [&_code]:break-words [&_pre_code]:break-normal">
                     <Markdown>{diagResult.analysis}</Markdown>
                   </div>
                 </div>
               ) : (
                 <div className="py-8 text-center space-y-1.5">
-                  <p className="text-sm font-medium text-slate-700">No deep analysis run yet</p>
-                  <p className="text-xs text-slate-500 max-w-md mx-auto">
+                  <p className="text-sm font-medium text-slate-700 dark:text-slate-300">No deep analysis run yet</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                     Click &ldquo;Run Deep Reasoning Analysis&rdquo; to evaluate multi-layer config conflicts, Windows 11 offline paths, or complex Ghidra/Hopper logs.
                   </p>
                 </div>
@@ -534,15 +534,15 @@ export function DoctorAndResearchView({
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          <section className="xl:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-            <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100">
-              <Search className="w-4 h-4 text-slate-600" />
-              <h2 className="text-sm font-semibold text-slate-900">Google Search Grounded Query</h2>
+          <section className="xl:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
+            <div className="flex items-center gap-2 pb-2.5 border-b border-slate-100 dark:border-slate-800/80">
+              <Search className="w-4 h-4 text-slate-600 dark:text-slate-400" />
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Google Search Grounded Query</h2>
             </div>
 
             <form onSubmit={handleRunResearch} className="space-y-3.5">
               <div>
-                <label htmlFor="research-query" className="block text-xs font-medium text-slate-700 mb-1">
+                <label htmlFor="research-query" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Research Question
                 </label>
                 <textarea
@@ -551,7 +551,7 @@ export function DoctorAndResearchView({
                   value={researchQuery}
                   onChange={(e) => setResearchQuery(e.target.value)}
                   placeholder="Ask about latest morluto/rea npm releases, GitHub issues, Ghidra 12.2.1, or Hopper updates..."
-                  className="w-full p-3 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                  className="w-full p-3 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
                 />
               </div>
 
@@ -560,8 +560,8 @@ export function DoctorAndResearchView({
                   role="alert"
                   className={`p-3 text-xs border rounded-md space-y-2 ${
                     researchError.code === 'RESOURCE_EXHAUSTED'
-                      ? 'text-amber-900 bg-amber-50 border-amber-200'
-                      : 'text-red-800 bg-red-50 border-red-200'
+                      ? 'text-amber-900 dark:text-amber-200 bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70'
+                      : 'text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-800/70'
                   }`}
                 >
                   <p className="leading-relaxed">{researchError.message}</p>
@@ -570,7 +570,7 @@ export function DoctorAndResearchView({
                       type="button"
                       onClick={runResearchQuery}
                       disabled={researchLoading}
-                      className="inline-flex items-center px-2.5 py-1 text-[11px] font-medium text-slate-900 bg-white border border-slate-300 hover:bg-slate-50 rounded transition-colors"
+                      className="inline-flex items-center px-2.5 py-1 text-[11px] font-medium text-slate-900 dark:text-slate-100 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded transition-colors"
                     >
                       Retry Search
                     </button>
@@ -597,15 +597,15 @@ export function DoctorAndResearchView({
               </button>
             </form>
 
-            <div className="space-y-2 pt-3 border-t border-slate-100">
-              <p className="text-xs font-medium text-slate-700">Suggested Release &amp; Issue Lookups</p>
+            <div className="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+              <p className="text-xs font-medium text-slate-700 dark:text-slate-300">Suggested Release &amp; Issue Lookups</p>
               <div className="space-y-1.5">
                 {GROUNDED_PRESETS.map((q, idx) => (
                   <button
                     key={idx}
                     type="button"
                     onClick={() => setResearchQuery(q)}
-                    className="w-full text-left px-3 py-2 text-xs text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-md transition-colors"
+                    className="w-full text-left px-3 py-2 text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-800 rounded-md transition-colors"
                   >
                     {q}
                   </button>
@@ -614,13 +614,13 @@ export function DoctorAndResearchView({
             </div>
           </section>
 
-          <section className="xl:col-span-7 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-            <div className="flex items-center justify-between gap-4 pb-2.5 border-b border-slate-100">
+          <section className="xl:col-span-7 min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4 overflow-hidden">
+            <div className="flex items-center justify-between gap-4 pb-2.5 border-b border-slate-100 dark:border-slate-800/80">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Live Grounded Intelligence &amp; Citations
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Verified web search results via server-side Google Search grounding
                 </p>
               </div>
@@ -629,7 +629,7 @@ export function DoctorAndResearchView({
                   type="button"
                   onClick={handleSaveResearchRunbook}
                   disabled={savingResearch}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 rounded-md transition-colors whitespace-nowrap shrink-0"
                 >
                   <Save className="w-3.5 h-3.5" />
                   {savingResearch ? 'Saving...' : 'Save Briefing'}
@@ -638,23 +638,23 @@ export function DoctorAndResearchView({
             </div>
 
             {researchResult ? (
-              <div className="space-y-5">
+              <div className="space-y-5 min-w-0">
                 {researchResult.fallback && researchResult.fallbackNotice && (
-                  <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md">
-                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                  <div className="flex items-center gap-2 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-md">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span>{researchResult.fallbackNotice}</span>
                   </div>
                 )}
-                <div className="prose prose-sm prose-slate max-w-none prose-code:font-mono prose-code:text-xs">
+                <div className="min-w-0 max-w-full break-words space-y-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-300 leading-relaxed [&_h2]:text-sm [&_h2]:font-semibold [&_h2]:text-slate-900 dark:[&_h2]:text-slate-100 [&_h2]:mt-4 [&_h2]:mb-1.5 [&_h3]:text-xs [&_h3]:font-semibold [&_h3]:text-slate-900 dark:[&_h3]:text-slate-100 [&_h3]:mt-3 [&_h3]:mb-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1 [&_pre]:overflow-x-auto [&_pre]:max-w-full [&_pre]:p-3.5 [&_pre]:rounded-md [&_pre]:bg-slate-900 dark:[&_pre]:bg-slate-950 [&_pre]:border [&_pre]:border-slate-800 [&_pre]:text-slate-100 [&_pre]:font-mono [&_pre]:text-xs [&_code]:font-mono [&_code]:text-xs [&_code]:break-words [&_pre_code]:break-normal">
                   <Markdown>{researchResult.answer}</Markdown>
                 </div>
 
-                <div className="pt-4 border-t border-slate-200 space-y-2">
-                  <h3 className="text-xs font-semibold text-slate-900">
+                <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                  <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">
                     Grounded Web Sources ({researchResult.sources.length})
                   </h3>
                   {researchResult.sources.length === 0 ? (
-                    <p className="text-xs text-slate-500">No external citation links were returned.</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">No external citation links were returned.</p>
                   ) : (
                     <ul className="space-y-1.5">
                       {researchResult.sources.map((src, i) => (
@@ -663,7 +663,7 @@ export function DoctorAndResearchView({
                             href={src.uri}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-blue-700 hover:text-blue-900 hover:underline break-all"
+                            className="inline-flex items-center gap-1.5 text-blue-700 dark:text-blue-400 hover:text-blue-900 dark:hover:text-blue-200 hover:underline break-all"
                           >
                             <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                             <span>{src.title}</span>
@@ -676,8 +676,8 @@ export function DoctorAndResearchView({
               </div>
             ) : (
               <div className="py-10 text-center space-y-1.5">
-                <p className="text-sm font-medium text-slate-700">Ready for live verification</p>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
+                <p className="text-sm font-medium text-slate-700 dark:text-slate-300">Ready for live verification</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
                   Select a quick lookup or write a custom query to check live npm dist-tags, GitHub issue status, and upstream Ghidra/Hopper releases.
                 </p>
               </div>

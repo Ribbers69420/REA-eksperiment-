@@ -66,14 +66,14 @@ export class WorkbenchErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="bg-white border border-red-200 rounded-lg p-6 space-y-4">
+        <div className="bg-white dark:bg-slate-900 border border-red-200 dark:border-red-800/70 rounded-lg p-6 space-y-4">
           <div className="flex items-start gap-3">
-            <AlertTriangle className="w-5 h-5 text-red-700 shrink-0 mt-0.5" />
+            <AlertTriangle className="w-5 h-5 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Workbench Self-Recovery Isolated a Runtime Error
               </h2>
-              <p className="text-xs text-slate-600 font-mono">{this.state.message}</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 font-mono">{this.state.message}</p>
             </div>
           </div>
           <button

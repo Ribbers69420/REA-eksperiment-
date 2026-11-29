@@ -129,15 +129,15 @@ export function CrossPlatformInstallerView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
         <div className="space-y-1.5 max-w-3xl">
-          <p className="text-xs font-medium text-blue-700">
+          <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
             macOS arm64/x64 · Linux x86_64/arm64 · Windows 11 x64
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 text-balance">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
             Cross-Platform REA Installation Script Generator
           </h1>
-          <p className="text-sm text-slate-600 leading-relaxed">
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
             Generate production-ready installation scripts that detect the host OS and architecture, validate Node.js semver gates, check Linux <span className="font-mono">procps</span> and Ghidra 12.2+ prerequisites, preview <span className="font-mono">--dry-run --json</span> before applying changes, and verify readiness with <span className="font-mono">rea doctor --json</span>.
           </p>
         </div>
@@ -145,7 +145,7 @@ export function CrossPlatformInstallerView({
           <button
             type="button"
             onClick={handleSyncWorkbenchEnv}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md transition-colors whitespace-nowrap"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             Sync Active Workbench Env
@@ -163,21 +163,21 @@ export function CrossPlatformInstallerView({
       </div>
 
       {saveError && (
-        <div className="p-3.5 text-sm text-red-800 bg-red-50 border border-red-200 rounded-md">
+        <div className="p-3.5 text-sm text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/70 rounded-md">
           {saveError}
         </div>
       )}
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <section className="xl:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-5">
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-            <FileCode2 className="w-4 h-4 text-slate-600" />
-            <h2 className="text-sm font-semibold text-slate-900">Installer Parameters</h2>
+        <section className="xl:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-5">
+          <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800/80">
+            <FileCode2 className="w-4 h-4 text-slate-600 dark:text-slate-400" />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Installer Parameters</h2>
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label htmlFor="inst-ver" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="inst-ver" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 rea-agents Version Pin
               </label>
               <input
@@ -186,11 +186,11 @@ export function CrossPlatformInstallerView({
                 value={versionPin}
                 onChange={(e) => setVersionPin(e.target.value)}
                 placeholder="6.10.1 or latest"
-                className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
             <div>
-              <label htmlFor="inst-ghidra" className="block text-xs font-medium text-slate-700 mb-1.5">
+              <label htmlFor="inst-ghidra" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Optional GHIDRA_INSTALL_DIR
               </label>
               <input
@@ -201,13 +201,13 @@ export function CrossPlatformInstallerView({
                   setEnvDraft((prev) => ({ ...prev, ghidraInstallDir: e.target.value }))
                 }
                 placeholder="/opt/ghidra_12.2_PUBLIC"
-                className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="inst-java" className="block text-xs font-medium text-slate-700 mb-1.5">
+            <label htmlFor="inst-java" className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
               Optional JAVA_HOME (JDK 25+)
             </label>
             <input
@@ -218,72 +218,72 @@ export function CrossPlatformInstallerView({
                 setEnvDraft((prev) => ({ ...prev, javaHome: e.target.value }))
               }
               placeholder="/opt/homebrew/opt/openjdk/libexec/openjdk.jdk/Contents/Home"
-              className="w-full px-3 py-2 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+              className="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
             />
           </div>
 
-          <div className="space-y-2.5 pt-2 border-t border-slate-100">
-            <label className="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer">
+          <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800/80">
+            <label className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={preferGlobalNpm}
                 onChange={(e) => setPreferGlobalNpm(e.target.checked)}
-                className="mt-0.5 shrink-0 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                className="mt-0.5 shrink-0 rounded border-slate-300 dark:border-slate-700 text-blue-700 dark:text-blue-400 focus:ring-blue-600"
               />
               <span>
                 Install globally via <span className="font-mono text-xs">npm install -g</span> (avoids npx EOVERRIDE)
               </span>
             </label>
-            <label className="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer">
+            <label className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={includeSkill}
                 onChange={(e) => setIncludeSkill(e.target.checked)}
-                className="mt-0.5 shrink-0 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                className="mt-0.5 shrink-0 rounded border-slate-300 dark:border-slate-700 text-blue-700 dark:text-blue-400 focus:ring-blue-600"
               />
               <span>
                 Install bundled <span className="font-mono text-xs">reverse-engineer-anything</span> skill
               </span>
             </label>
-            <label className="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer">
+            <label className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={allDetected}
                 onChange={(e) => setAllDetected(e.target.checked)}
-                className="mt-0.5 shrink-0 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                className="mt-0.5 shrink-0 rounded border-slate-300 dark:border-slate-700 text-blue-700 dark:text-blue-400 focus:ring-blue-600"
               />
               <span>
                 Include <span className="font-mono text-xs">--all-detected</span> clients
               </span>
             </label>
-            <label className="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer">
+            <label className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={installHopper}
                 onChange={(e) => setInstallHopper(e.target.checked)}
-                className="mt-0.5 shrink-0 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                className="mt-0.5 shrink-0 rounded border-slate-300 dark:border-slate-700 text-blue-700 dark:text-blue-400 focus:ring-blue-600"
               />
               <span>
                 Offer <span className="font-mono text-xs">--install-hopper</span> on supported macOS / Linux x86_64
               </span>
             </label>
-            <label className="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer">
+            <label className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={nonInteractiveYes}
                 onChange={(e) => setNonInteractiveYes(e.target.checked)}
-                className="mt-0.5 shrink-0 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                className="mt-0.5 shrink-0 rounded border-slate-300 dark:border-slate-700 text-blue-700 dark:text-blue-400 focus:ring-blue-600"
               />
               <span>
                 Enable unattended <span className="font-mono text-xs">--yes</span> after dry-run preview
               </span>
             </label>
-            <label className="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer">
+            <label className="flex items-start gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
               <input
                 type="checkbox"
                 checked={verifyDoctorAfter}
                 onChange={(e) => setVerifyDoctorAfter(e.target.checked)}
-                className="mt-0.5 shrink-0 rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                className="mt-0.5 shrink-0 rounded border-slate-300 dark:border-slate-700 text-blue-700 dark:text-blue-400 focus:ring-blue-600"
               />
               <span>
                 Run scoped <span className="font-mono text-xs">rea doctor --json</span> after setup
@@ -291,16 +291,16 @@ export function CrossPlatformInstallerView({
             </label>
           </div>
 
-          <div className="space-y-2.5 pt-3 border-t border-slate-100">
+          <div className="space-y-2.5 pt-3 border-t border-slate-100 dark:border-slate-800/80">
             <div className="flex items-center justify-between">
-              <label htmlFor="inst-client-search" className="text-xs font-medium text-slate-700">
+              <label htmlFor="inst-client-search" className="text-xs font-medium text-slate-700 dark:text-slate-300">
                 Explicit Clients ({selectedClients.length} selected)
               </label>
               {selectedClients.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setSelectedClients([])}
-                  className="text-xs text-slate-500 hover:text-slate-900"
+                  className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
                 >
                   Clear all
                 </button>
@@ -314,29 +314,29 @@ export function CrossPlatformInstallerView({
                 value={clientFilter}
                 onChange={(e) => setClientFilter(e.target.value)}
                 placeholder="Filter 42 supported agents (e.g. lm_studio, zed, claude)..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
+                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>
-            <div className="max-h-48 overflow-y-auto border border-slate-200 rounded-md divide-y divide-slate-100">
+            <div className="max-h-48 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-md divide-y divide-slate-100 dark:divide-slate-800/70">
               {filteredClients.map((client) => {
                 const checked = selectedClients.includes(client.id);
                 return (
                   <label
                     key={client.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 cursor-pointer"
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/70 cursor-pointer"
                   >
                     <span className="flex items-center gap-2 min-w-0">
                       <input
                         type="checkbox"
                         checked={checked}
                         onChange={() => toggleClient(client.id)}
-                        className="rounded border-slate-300 text-blue-700 focus:ring-blue-600"
+                        className="rounded border-slate-300 dark:border-slate-700 text-blue-700 dark:text-blue-400 focus:ring-blue-600"
                       />
-                      <span className="font-medium text-slate-800 truncate">{client.name}</span>
-                      <span className="font-mono text-slate-500 truncate">{client.id}</span>
+                      <span className="font-medium text-slate-800 dark:text-slate-200 truncate">{client.name}</span>
+                      <span className="font-mono text-slate-500 dark:text-slate-400 truncate">{client.id}</span>
                     </span>
                     {client.minRelease && (
-                      <span className="font-mono text-[11px] text-slate-500 whitespace-nowrap shrink-0">
+                      <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0">
                         {client.minRelease}
                       </span>
                     )}
@@ -348,12 +348,12 @@ export function CrossPlatformInstallerView({
         </section>
 
         <section className="xl:col-span-7 space-y-5">
-          <div className="bg-white border border-slate-200 rounded-lg p-5 space-y-2.5">
-            <h2 className="text-sm font-semibold text-slate-900">Automated Verification Sequence</h2>
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-2.5">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">Automated Verification Sequence</h2>
             <ul className="space-y-1.5">
               {suite.verificationChecklist.map((item, i) => (
-                <li key={i} className="flex items-start gap-2 text-xs text-slate-600 leading-relaxed">
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                <li key={i} className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <span>{item}</span>
                 </li>
               ))}
@@ -361,7 +361,7 @@ export function CrossPlatformInstallerView({
           </div>
 
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit max-w-full">
+            <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-lg w-fit max-w-full">
               {(
                 [
                   ['node', 'Node.js (install-rea.mjs)'],
@@ -375,8 +375,8 @@ export function CrossPlatformInstallerView({
                   onClick={() => setActiveTab(key)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     activeTab === key
-                      ? 'bg-white text-slate-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                   }`}
                 >
                   {label}

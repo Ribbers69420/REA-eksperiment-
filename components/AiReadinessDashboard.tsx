@@ -43,7 +43,7 @@ import { CodeArtifactBox } from './CodeArtifactBox';
 function StatusBadge({ status }: { status: ReadinessStatus }) {
   if (status === 'ready') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-emerald-50 text-emerald-800 border-emerald-200 whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 whitespace-nowrap">
         <CheckCircle2 className="w-3 h-3 shrink-0" />
         Ready
       </span>
@@ -51,7 +51,7 @@ function StatusBadge({ status }: { status: ReadinessStatus }) {
   }
   if (status === 'warning') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-amber-50 text-amber-800 border-amber-200 whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70 whitespace-nowrap">
         <AlertTriangle className="w-3 h-3 shrink-0" />
         Partial
       </span>
@@ -59,13 +59,13 @@ function StatusBadge({ status }: { status: ReadinessStatus }) {
   }
   if (status === 'unsupported') {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-slate-100 text-slate-600 border-slate-200 whitespace-nowrap">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border-slate-200 dark:border-slate-800 whitespace-nowrap">
         Not on OS
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-red-50 text-red-800 border-red-200 whitespace-nowrap">
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-medium rounded border bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-200 dark:border-red-800/70 whitespace-nowrap">
       <XCircle className="w-3 h-3 shrink-0" />
       Missing
     </span>
@@ -410,15 +410,15 @@ export function AiReadinessDashboard({
   return (
     <div className="space-y-6">
       {/* Hero Header */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
         <div className="space-y-1.5 max-w-3xl">
-          <p className="text-xs font-medium text-blue-700">
+          <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
             Live Host Environment Probe · External Tool Verification · 3D Readiness Topology
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 text-balance">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
             AI Readiness Diagnostic Dashboard
           </h1>
-          <p className="text-sm text-slate-600 leading-relaxed">
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
             Inspect local server environment variables, verify external reverse-engineering dependencies (Node.js, Ghidra 12.2+, 64-bit JDK 25+, Hopper, and process supervisors), and execute the cross-platform setup validation workflow.
           </p>
         </div>
@@ -428,7 +428,7 @@ export function AiReadinessDashboard({
             <button
               type="button"
               onClick={onOpenSetupWizard}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md transition-colors whitespace-nowrap"
             >
               <Wand2 className="w-3.5 h-3.5" />
               Setup Wizard
@@ -458,61 +458,61 @@ export function AiReadinessDashboard({
       {error && (
         <div
           role="alert"
-          className="p-3.5 text-xs text-red-800 bg-red-50 border border-red-200 rounded-md"
+          className="p-3.5 text-xs text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/70 rounded-md"
         >
           {error}
         </div>
       )}
 
       {loading || !report ? (
-        <div className="bg-white border border-slate-200 rounded-lg p-10 flex items-center justify-center gap-2.5 text-sm text-slate-600">
-          <Loader2 className="w-4 h-4 animate-spin text-blue-700" />
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-10 flex items-center justify-center gap-2.5 text-sm text-slate-600 dark:text-slate-400">
+          <Loader2 className="w-4 h-4 animate-spin text-blue-700 dark:text-blue-400" />
           <span>Probing host environment variables and external tools...</span>
         </div>
       ) : (
         <>
           {/* Summary Strip */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-600">Overall AI Readiness</span>
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-400">Overall AI Readiness</span>
                 <StatusBadge status={report.overallStatus} />
               </div>
               <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-semibold font-mono tabular-nums text-slate-900">
+                <span className="text-3xl font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                   {report.overallScore}%
                 </span>
-                <span className="text-xs text-slate-500">
+                <span className="text-xs text-slate-500 dark:text-slate-400">
                   {report.toolChecks.filter((t) => t.status === 'ready').length}/
                   {report.toolChecks.filter((t) => t.status !== 'unsupported').length} subsystems ready
                 </span>
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">{report.summaryText}</p>
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">{report.summaryText}</p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-                <Cpu className="w-4 h-4 text-blue-700 shrink-0" />
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
+                <Cpu className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
                 <span>Detected Host Platform</span>
               </div>
-              <div className="text-lg font-semibold font-mono text-slate-900">
+              <div className="text-lg font-semibold font-mono text-slate-900 dark:text-slate-100">
                 {report.platform}/{report.arch}
               </div>
-              <p className="text-xs text-slate-600">
-                Profile: <span className="font-mono text-slate-800">{report.hostOsId}</span> · Kernel{' '}
+              <p className="text-xs text-slate-600 dark:text-slate-400">
+                Profile: <span className="font-mono text-slate-800 dark:text-slate-200">{report.hostOsId}</span> · Kernel{' '}
                 <span className="font-mono">{report.osRelease}</span>
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-medium text-slate-600">
-                <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-400">
+                <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <span>Environment Variables Checked</span>
               </div>
-              <div className="text-lg font-semibold font-mono tabular-nums text-slate-900">
+              <div className="text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                 {report.envChecks.filter((e) => e.configured).length} / {report.envChecks.length} Set
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                 Secrets such as <span className="font-mono">GEMINI_API_KEY</span> are verified on the server and never exposed to the browser.
               </p>
             </div>
@@ -538,16 +538,16 @@ export function AiReadinessDashboard({
           </section>
 
           {/* External Tools & Environment Variable Overrides Section */}
-          <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800/80">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <FolderSearch className="w-4 h-4 text-blue-700 shrink-0" />
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <FolderSearch className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     External Tool &amp; Runtime Environment Variables
                   </h2>
                 </div>
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Configure and verify Ghidra, JDK, Hopper paths and REA tuning variables. Changes persist across the entire workbench.
                 </p>
               </div>
@@ -557,7 +557,7 @@ export function AiReadinessDashboard({
                   onClick={() => {
                     void handleRunValidation({ resetDefaults: true });
                   }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md transition-colors whitespace-nowrap"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   Re-probe Defaults
@@ -566,7 +566,7 @@ export function AiReadinessDashboard({
                   type="button"
                   onClick={() => handleRunValidation()}
                   disabled={runningValidation}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
                 >
                   {runningValidation ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -583,7 +583,7 @@ export function AiReadinessDashboard({
               <div>
                 <label
                   htmlFor="readiness-ghidra-path"
-                  className="block text-xs font-medium text-slate-700 mb-1"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                 >
                   GHIDRA_INSTALL_DIR Override
                 </label>
@@ -595,13 +595,13 @@ export function AiReadinessDashboard({
                     setDraftPaths((prev) => ({ ...prev, ghidraPath: e.target.value }))
                   }
                   placeholder="e.g. /opt/ghidra_12.2_PUBLIC or C:\tools\ghidra_12.2_PUBLIC"
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                 />
               </div>
               <div>
                 <label
                   htmlFor="readiness-java-home"
-                  className="block text-xs font-medium text-slate-700 mb-1"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                 >
                   JAVA_HOME Override (Full JDK)
                 </label>
@@ -613,13 +613,13 @@ export function AiReadinessDashboard({
                     setDraftPaths((prev) => ({ ...prev, javaHome: e.target.value }))
                   }
                   placeholder="e.g. /usr/lib/jvm/jdk-25 or C:\Program Files\Java\jdk-25"
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                 />
               </div>
               <div>
                 <label
                   htmlFor="readiness-hopper-path"
-                  className="block text-xs font-medium text-slate-700 mb-1"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                 >
                   HOPPER_PATH Override (macOS / Linux x86_64)
                 </label>
@@ -631,7 +631,7 @@ export function AiReadinessDashboard({
                     setDraftPaths((prev) => ({ ...prev, hopperPath: e.target.value }))
                   }
                   placeholder="e.g. /opt/hopper-v4/bin/Hopper"
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                 />
               </div>
             </div>
@@ -642,7 +642,7 @@ export function AiReadinessDashboard({
                 <label
                   htmlFor="readiness-max-mem"
                   title="GHIDRA_HEADLESS_MAXMEM"
-                  className="block text-xs font-medium text-slate-700 mb-1 truncate"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1 truncate"
                 >
                   GHIDRA_HEADLESS_MAXMEM
                 </label>
@@ -657,14 +657,14 @@ export function AiReadinessDashboard({
                     }))
                   }
                   placeholder="2G"
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                 />
               </div>
               <div className="min-w-0">
                 <label
                   htmlFor="readiness-startup-timeout"
                   title="REA_GHIDRA_STARTUP_TIMEOUT_MS"
-                  className="block text-xs font-medium text-slate-700 mb-1 truncate"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1 truncate"
                 >
                   REA_GHIDRA_STARTUP_TIMEOUT_MS
                 </label>
@@ -679,14 +679,14 @@ export function AiReadinessDashboard({
                     }))
                   }
                   placeholder="330000"
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                 />
               </div>
               <div className="min-w-0">
                 <label
                   htmlFor="readiness-decompile-timeout"
                   title="REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS"
-                  className="block text-xs font-medium text-slate-700 mb-1 truncate"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1 truncate"
                 >
                   REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS
                 </label>
@@ -701,14 +701,14 @@ export function AiReadinessDashboard({
                     }))
                   }
                   placeholder="60"
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                 />
               </div>
               <div className="min-w-0">
                 <label
                   htmlFor="readiness-provider"
                   title="REA_ANALYSIS_PROVIDER"
-                  className="block text-xs font-medium text-slate-700 mb-1 truncate"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1 truncate"
                 >
                   REA_ANALYSIS_PROVIDER
                 </label>
@@ -721,7 +721,7 @@ export function AiReadinessDashboard({
                       reaAnalysisProvider: e.target.value as NormalizedEnvConfig['reaAnalysisProvider'],
                     }))
                   }
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                 >
                   <option value="auto">auto (default)</option>
                   <option value="ghidra">ghidra</option>
@@ -733,7 +733,7 @@ export function AiReadinessDashboard({
                 <label
                   htmlFor="readiness-log-level"
                   title="REA_LOG_LEVEL"
-                  className="block text-xs font-medium text-slate-700 mb-1 truncate"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1 truncate"
                 >
                   REA_LOG_LEVEL
                 </label>
@@ -746,7 +746,7 @@ export function AiReadinessDashboard({
                       reaLogLevel: e.target.value as NormalizedEnvConfig['reaLogLevel'],
                     }))
                   }
-                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                  className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                 >
                   <option value="info">info (default)</option>
                   <option value="debug">debug</option>
@@ -767,35 +767,35 @@ export function AiReadinessDashboard({
                     onClick={() => setSelectedToolId(selected ? null : tool.id)}
                     className={`text-left p-4 rounded-lg border transition-colors space-y-2.5 ${
                       selected
-                        ? 'bg-blue-50/60 border-blue-600 ring-1 ring-blue-600'
-                        : 'bg-slate-50/40 border-slate-200 hover:bg-slate-50'
+                        ? 'bg-blue-50/60 dark:bg-blue-950/50 border-blue-600 ring-1 ring-blue-600'
+                        : 'bg-slate-50/40 dark:bg-slate-950/50 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
-                        <div className="text-xs font-semibold text-slate-900">{tool.name}</div>
-                        <div className="text-[11px] text-slate-500">{tool.category}</div>
+                        <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">{tool.name}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{tool.category}</div>
                       </div>
                       <StatusBadge status={tool.status} />
                     </div>
 
-                    <p className="text-xs text-slate-700 leading-relaxed">{tool.detail}</p>
+                    <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{tool.detail}</p>
 
-                    <div className="pt-2 border-t border-slate-200/70 space-y-1 text-[11px]">
+                    <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 space-y-1 text-[11px]">
                       <div className="flex justify-between gap-2">
-                        <span className="text-slate-500 shrink-0">Detected:</span>
-                        <span className="font-mono text-slate-800 truncate">
+                        <span className="text-slate-500 dark:text-slate-400 shrink-0">Detected:</span>
+                        <span className="font-mono text-slate-800 dark:text-slate-200 truncate">
                           {tool.detectedPath || tool.version || 'Not detected'}
                         </span>
                       </div>
                       {tool.version && tool.detectedPath && (
                         <div className="flex justify-between gap-2">
-                          <span className="text-slate-500 shrink-0">Version:</span>
-                          <span className="font-mono text-slate-700 truncate">{tool.version}</span>
+                          <span className="text-slate-500 dark:text-slate-400 shrink-0">Version:</span>
+                          <span className="font-mono text-slate-700 dark:text-slate-300 truncate">{tool.version}</span>
                         </div>
                       )}
-                      <div className="text-slate-500 pt-1">
-                        <span className="font-medium text-slate-700">Action:</span> {tool.remediation}
+                      <div className="text-slate-500 dark:text-slate-400 pt-1">
+                        <span className="font-medium text-slate-700 dark:text-slate-300">Action:</span> {tool.remediation}
                       </div>
                     </div>
                   </button>
@@ -807,20 +807,20 @@ export function AiReadinessDashboard({
           {/* Local Environment Variables & Cross-Platform Validation Log */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             {/* Local Environment Variables Table */}
-            <section className="xl:col-span-7 bg-white border border-slate-200 rounded-lg overflow-hidden">
-              <div className="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <section className="xl:col-span-7 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     Local Environment Variables Status
                   </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     Allowlisted REA &amp; AI runtime environment variables probed safely on the server
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowEnvExporter((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 rounded-md transition-colors whitespace-nowrap shrink-0"
                 >
                   <FileCode2 className="w-3.5 h-3.5" />
                   {showEnvExporter ? 'Hide Env Export' : 'Export .env / PS1 / SH / MCP'}
@@ -828,12 +828,12 @@ export function AiReadinessDashboard({
               </div>
 
               {showEnvExporter && (
-                <div className="p-4 bg-slate-50 border-b border-slate-200 space-y-3">
+                <div className="p-4 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-800">
+                    <span className="text-xs font-semibold text-slate-800 dark:text-slate-200">
                       Export Active Environment Variables
                     </span>
-                    <div className="inline-flex bg-white p-0.5 rounded-md border border-slate-200">
+                    <div className="inline-flex bg-white dark:bg-slate-900 p-0.5 rounded-md border border-slate-200 dark:border-slate-800">
                       {(
                         [
                           { id: 'dotenv', label: '.env' },
@@ -849,7 +849,7 @@ export function AiReadinessDashboard({
                           className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors ${
                             envExportFormat === fmt.id
                               ? 'bg-blue-700 text-white'
-                              : 'text-slate-600 hover:text-slate-900'
+                              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                           }`}
                         >
                           {fmt.label}
@@ -885,27 +885,27 @@ export function AiReadinessDashboard({
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                    <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-400">
                       <th className="py-2.5 px-4">Variable</th>
                       <th className="py-2.5 px-4">Status</th>
                       <th className="py-2.5 px-4">Observed / Requirement</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200 text-xs">
+                  <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
                     {report.envChecks.map((env) => (
-                      <tr key={env.name} className="hover:bg-slate-50/60">
+                      <tr key={env.name} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/60">
                         <td className="py-3 px-4 align-top">
-                          <div className="font-mono font-medium text-slate-900">{env.name}</div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">{env.requiredFor}</div>
+                          <div className="font-mono font-medium text-slate-900 dark:text-slate-100">{env.name}</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{env.requiredFor}</div>
                         </td>
                         <td className="py-3 px-4 align-top">
                           <StatusBadge status={env.status} />
                         </td>
                         <td className="py-3 px-4 align-top space-y-1">
-                          <div className="font-mono text-slate-800 break-all">
+                          <div className="font-mono text-slate-800 dark:text-slate-200 break-all">
                             {env.displayValue}
                           </div>
-                          <div className="text-[11px] text-slate-600 leading-relaxed">
+                          <div className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
                             {env.detail}
                           </div>
                         </td>
@@ -917,18 +917,18 @@ export function AiReadinessDashboard({
             </section>
 
             {/* Cross-Platform Validation Output */}
-            <section className="xl:col-span-5 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <section className="xl:col-span-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800/80">
                 <div className="flex items-center gap-2">
-                  <Terminal className="w-4 h-4 text-slate-600 shrink-0" />
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <Terminal className="w-4 h-4 text-slate-600 dark:text-slate-400 shrink-0" />
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     Cross-Platform Validation Output
                   </h2>
                 </div>
                 <button
                   type="button"
                   onClick={() => setShowScriptCode((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-md transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 rounded-md transition-colors whitespace-nowrap"
                 >
                   <FileCode2 className="w-3.5 h-3.5" />
                   {showScriptCode ? 'Hide Script' : 'Inspect Script'}
@@ -939,34 +939,34 @@ export function AiReadinessDashboard({
                 {report.validationSteps.map((step) => (
                   <div
                     key={step.id}
-                    className="p-3 rounded-md bg-slate-50 border border-slate-200 space-y-1"
+                    className="p-3 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 space-y-1"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-medium text-slate-900">
+                      <span className="text-xs font-medium text-slate-900 dark:text-slate-100">
                         {step.step}. {step.label}
                       </span>
                       <StatusBadge status={step.status} />
                     </div>
-                    <p className="text-[11px] text-slate-600 leading-relaxed">{step.detail}</p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">{step.detail}</p>
                   </div>
                 ))}
               </div>
 
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-xs font-medium text-slate-700">Raw Validation Transcript</div>
+                  <div className="text-xs font-medium text-slate-700 dark:text-slate-300">Raw Validation Transcript</div>
                   {onOpenActivityLog && (
                     <button
                       type="button"
                       onClick={onOpenActivityLog}
-                      className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 whitespace-nowrap"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 whitespace-nowrap"
                     >
                       <ScrollText className="w-3.5 h-3.5" />
                       Full Activity Log
                     </button>
                   )}
                 </div>
-                <pre className="p-3 text-[11px] font-mono leading-relaxed text-slate-800 bg-slate-50 border border-slate-200 rounded-md overflow-x-auto max-h-[220px]">
+                <pre className="p-3 text-[11px] font-mono leading-relaxed text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-md overflow-x-auto max-h-[220px]">
                   <code>{report.validationTranscript}</code>
                 </pre>
               </div>

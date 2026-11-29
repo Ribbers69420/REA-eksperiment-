@@ -198,10 +198,10 @@ export class AppErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-white border border-slate-200 rounded-lg p-6 space-y-4">
-            <h1 className="text-lg font-semibold text-slate-900">Workspace Recovery</h1>
-            <p className="text-sm text-slate-600 break-words">{this.state.message}</p>
+        <div className="min-h-screen bg-slate-50 dark:bg-slate-800/60 flex items-center justify-center p-6">
+          <div className="max-w-lg w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-4">
+            <h1 className="text-lg font-semibold text-slate-900 dark:text-slate-100">Workspace Recovery</h1>
+            <p className="text-sm text-slate-600 dark:text-slate-400 break-words">{this.state.message}</p>
             <button
               type="button"
               onClick={() => this.setState({ hasError: false, message: '' })}

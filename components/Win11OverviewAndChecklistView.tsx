@@ -101,27 +101,27 @@ export function Win11OverviewAndChecklistView({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
         <div className="space-y-1.5 max-w-3xl">
-          <p className="text-xs font-medium text-blue-700">
+          <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
             Windows 11 x64 Platform Matrix · Ghidra P0 Defects · Offline Deployment Readiness
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 text-balance">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
             Win11 Boundaries &amp; Air-Gap Checklist
           </h1>
-          <p className="text-sm text-slate-600 leading-relaxed">
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
             Reference the exact Windows 11 x64 support matrix, known upstream Ghidra provider defects, and track your 7-step offline installation checklist before deploying REA on an air-gapped workstation.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit max-w-full shrink-0">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800 rounded-lg w-fit max-w-full shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab('boundaries')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'boundaries'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
@@ -132,13 +132,13 @@ export function Win11OverviewAndChecklistView({
             onClick={() => setActiveTab('checklist')}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               activeTab === 'checklist'
-                ? 'bg-white text-slate-900 shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
             }`}
           >
             <ClipboardList className="w-3.5 h-3.5" />
             Air-Gap Checklist
-            <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-700">
+            <span className="font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
               {completedCount}/{totalSteps}
             </span>
           </button>
@@ -148,13 +148,13 @@ export function Win11OverviewAndChecklistView({
       {activeTab === 'boundaries' ? (
         <div className="space-y-6">
           {/* Architecture Callout + Quick-Jump Actions */}
-          <div className="bg-blue-50/70 border border-blue-200 rounded-lg p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="bg-blue-50/70 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800/80 rounded-lg p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div className="space-y-1.5 max-w-3xl">
-              <div className="flex items-center gap-2 text-xs font-semibold text-blue-900">
-                <Terminal className="w-4 h-4 text-blue-700 shrink-0" />
+              <div className="flex items-center gap-2 text-xs font-semibold text-blue-900 dark:text-blue-200">
+                <Terminal className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
                 <span>Local CLI &amp; Stdio MCP Architecture — Not a Standalone GUI .exe</span>
               </div>
-              <p className="text-xs text-blue-900/90 leading-relaxed">
+              <p className="text-xs text-blue-900/90 dark:text-blue-200 leading-relaxed">
                 On Windows 11, REA runs locally as a Node.js or Bun CLI and stdio MCP server (
                 <span className="font-mono font-medium">scripts\rea.mjs</span>) invoked directly by your AI client (Claude Code, Claude Desktop, LM Studio, llama.cpp, Codex, Cursor, etc.). Avoid <span className="font-mono">npx</span> on air-gapped hosts—bind direct absolute paths instead.
               </p>
@@ -171,7 +171,7 @@ export function Win11OverviewAndChecklistView({
               <button
                 type="button"
                 onClick={() => onJumpToBuilder('mcp')}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-slate-300 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md transition-colors whitespace-nowrap"
               >
                 Open MCP JSON Builder
                 <ArrowRight className="w-3.5 h-3.5" />
@@ -181,58 +181,58 @@ export function Win11OverviewAndChecklistView({
 
           {/* 3 Summary Stat Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <Cpu className="w-4 h-4 text-blue-700 shrink-0" />
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <Cpu className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
                 <span>Node.js / Bun CLI Runtime</span>
               </div>
-              <p className="text-lg font-semibold font-mono tabular-nums text-slate-900">
+              <p className="text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                 22.23.4+ · 24.22.1+ · 26.12.1+
               </p>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                 Bun &gt;= 1.2.17 also supported with Job Object heap budget + 512 MiB reserve. Node 23.x, 25.x, and prereleases are blocked.
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0" />
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <ShieldCheck className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
                 <span>Ghidra 12.2+ P0 (Read-Only)</span>
               </div>
-              <p className="text-lg font-semibold font-mono tabular-nums text-slate-900">
+              <p className="text-lg font-semibold font-mono tabular-nums text-slate-900 dark:text-slate-100">
                 27 Read-Only Operations
               </p>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                 15 inventory/search + 12 function analysis operations over 64-bit full JDK 25+ (<span className="font-mono">javac.exe</span>) and <span className="font-mono">os\win_x86_64</span> decompiler.
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
-                <FileCode2 className="w-4 h-4 text-emerald-700 shrink-0" />
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
+                <FileCode2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                 <span>Engine-Free Static JS / Electron</span>
               </div>
-              <p className="text-lg font-semibold font-mono text-slate-900">
+              <p className="text-lg font-semibold font-mono text-slate-900 dark:text-slate-100">
                 Zero Native Engine Needed
               </p>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                 Run <span className="font-mono">rea analyze-javascript-application PATH --json</span> via CLI or MCP for full Evidence without Ghidra or JDK.
               </p>
             </div>
           </div>
 
           {/* 11-Row Windows 11 x64 Compatibility Matrix */}
-          <section className="bg-white border border-slate-200 rounded-lg overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Windows 11 x64 Compatibility &amp; Security Matrix
                 </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   Exact capabilities, runtime boundaries, and POSIX-only exclusions on Windows 11
                 </p>
               </div>
-              <span className="text-xs font-mono tabular-nums text-slate-500 whitespace-nowrap">
+              <span className="text-xs font-mono tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
                 {WIN11_COMPAT_MATRIX.length} components
               </span>
             </div>
@@ -240,26 +240,26 @@ export function Win11OverviewAndChecklistView({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                  <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-400">
                     <th className="py-3 px-4 w-64">Component</th>
                     <th className="py-3 px-4 w-40">Win11 x64 Status</th>
                     <th className="py-3 px-4">Requirements &amp; Operating Boundaries</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 text-xs">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
                   {WIN11_COMPAT_MATRIX.map((row) => (
-                    <tr key={row.id} className="hover:bg-slate-50/60 transition-colors">
-                      <td className="py-3 px-4 font-medium text-slate-900 align-top">
+                    <tr key={row.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/60 transition-colors">
+                      <td className="py-3 px-4 font-medium text-slate-900 dark:text-slate-100 align-top">
                         {row.component}
                       </td>
                       <td className="py-3 px-4 align-top">
                         <span
                           className={`inline-flex items-center gap-1.5 px-2 py-0.5 font-medium rounded border whitespace-nowrap ${
                             row.status === 'supported'
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70'
                               : row.status === 'experimental_p0'
-                              ? 'bg-amber-50 text-amber-800 border-amber-200'
-                              : 'bg-red-50 text-red-800 border-red-200'
+                              ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70'
+                              : 'bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-200 dark:border-red-800/70'
                           }`}
                         >
                           {row.status === 'supported' ? (
@@ -272,7 +272,7 @@ export function Win11OverviewAndChecklistView({
                           {row.statusLabel}
                         </span>
                       </td>
-                      <td className="py-3 px-4 text-slate-600 leading-relaxed align-top">
+                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400 leading-relaxed align-top">
                         {row.details}
                       </td>
                     </tr>
@@ -283,14 +283,14 @@ export function Win11OverviewAndChecklistView({
           </section>
 
           {/* Known Ghidra Provider Defects */}
-          <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0" />
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
+            <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800/80">
+              <ShieldAlert className="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0" />
               <div>
-                <h2 className="text-sm font-semibold text-slate-900">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Known Upstream Ghidra Provider Defects
                 </h2>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Automatically tagged by REA in <span className="font-mono">known_provider_defects</span> and <span className="font-mono">evidence_links</span> on affected function-analysis calls
                 </p>
               </div>
@@ -302,42 +302,42 @@ export function Win11OverviewAndChecklistView({
                   key={defect.id}
                   className={`p-4 rounded-md border space-y-2 ${
                     defect.severity === 'red'
-                      ? 'bg-red-50/60 border-red-200'
-                      : 'bg-amber-50/60 border-amber-200'
+                      ? 'bg-red-50/60 dark:bg-red-950/40 border-red-200 dark:border-red-800/70'
+                      : 'bg-amber-50/60 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-slate-900">
+                    <span className="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">
                       {defect.id}
                     </span>
                     <span
                       className={`text-[11px] font-medium px-2 py-0.5 rounded border ${
                         defect.severity === 'red'
-                          ? 'bg-red-100 text-red-900 border-red-300'
-                          : 'bg-amber-100 text-amber-900 border-amber-300'
+                          ? 'bg-red-100 dark:bg-red-950/70 text-red-900 dark:text-red-200 border-red-300 dark:border-red-800/80'
+                          : 'bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 border-amber-300 dark:border-amber-800/80'
                       }`}
                     >
                       {defect.severity === 'red' ? 'Open — All Builds' : 'Cleared in 12.2.1+'}
                     </span>
                   </div>
-                  <h3 className="text-xs font-semibold text-slate-900">{defect.title}</h3>
-                  <p className="text-xs text-slate-700 leading-relaxed">{defect.summary}</p>
-                  <p className="text-xs text-slate-600 pt-2 border-t border-slate-200/70 leading-relaxed">
+                  <h3 className="text-xs font-semibold text-slate-900 dark:text-slate-100">{defect.title}</h3>
+                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">{defect.summary}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 pt-2 border-t border-slate-200/70 dark:border-slate-800 leading-relaxed">
                     {defect.statusNote}
                   </p>
                 </div>
               ))}
             </div>
 
-            <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-md space-y-2">
-              <p className="text-xs font-medium text-slate-800">
+            <div className="p-3.5 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-md space-y-2">
+              <p className="text-xs font-medium text-slate-800 dark:text-slate-200">
                 Defect-Exempt Operations (not tagged with switch-table warnings):
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {GHIDRA_DEFECT_EXEMPT_OPS.map((op) => (
                   <span
                     key={op}
-                    className="px-2 py-0.5 text-[11px] font-mono bg-white border border-slate-200 rounded text-slate-700"
+                    className="px-2 py-0.5 text-[11px] font-mono bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded text-slate-700 dark:text-slate-300"
                   >
                     {op}
                   </span>
@@ -349,13 +349,13 @@ export function Win11OverviewAndChecklistView({
       ) : (
         <div className="space-y-6">
           {/* Progress Header & Actions */}
-          <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="space-y-1">
-                <h2 className="text-sm font-semibold text-slate-900">
+                <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                   Windows 11 Air-Gap Installation Readiness
                 </h2>
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-slate-600 dark:text-slate-400">
                   Progress is persisted locally in your browser. Verify each PowerShell step before taking the machine offline.
                 </p>
               </div>
@@ -363,7 +363,7 @@ export function Win11OverviewAndChecklistView({
                 <button
                   type="button"
                   onClick={handleDownloadMarkdown}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 rounded-md transition-colors whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
                   Download .md Checklist
@@ -374,7 +374,7 @@ export function Win11OverviewAndChecklistView({
                   className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
                     confirmReset
                       ? 'bg-red-600 text-white border-red-700 hover:bg-red-700'
-                      : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                   }`}
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
@@ -385,14 +385,14 @@ export function Win11OverviewAndChecklistView({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-700">
+                <span className="font-medium text-slate-700 dark:text-slate-300">
                   Completed {completedCount} of {totalSteps} verification steps
                 </span>
-                <span className="font-mono font-semibold tabular-nums text-blue-700">
+                <span className="font-mono font-semibold tabular-nums text-blue-700 dark:text-blue-400">
                   {progressPct}%
                 </span>
               </div>
-              <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+              <div className="w-full h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden border border-slate-200 dark:border-slate-800">
                 <div
                   className="h-full bg-blue-700 transition-all duration-300"
                   style={{ width: `${progressPct}%` }}
@@ -408,8 +408,8 @@ export function Win11OverviewAndChecklistView({
               return (
                 <div
                   key={step.id}
-                  className={`bg-white border rounded-lg p-4 transition-colors ${
-                    checked ? 'border-emerald-300 bg-emerald-50/30' : 'border-slate-200'
+                  className={`bg-white dark:bg-slate-900 border rounded-lg p-4 transition-colors ${
+                    checked ? 'border-emerald-300 dark:border-emerald-800/80 bg-emerald-50/30 dark:bg-emerald-950/30' : 'border-slate-200 dark:border-slate-800'
                   }`}
                 >
                   <div className="flex items-start gap-3">
@@ -419,10 +419,10 @@ export function Win11OverviewAndChecklistView({
                       aria-checked={checked}
                       aria-label={step.title}
                       onClick={() => onToggleStep(step.id)}
-                      className="mt-0.5 text-slate-500 hover:text-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-600 rounded shrink-0"
+                      className="mt-0.5 text-slate-500 dark:text-slate-400 hover:text-blue-700 dark:hover:text-blue-300 focus:outline-none focus:ring-2 focus:ring-blue-600 rounded shrink-0"
                     >
                       {checked ? (
-                        <CheckSquare className="w-5 h-5 text-emerald-600" />
+                        <CheckSquare className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                       ) : (
                         <Square className="w-5 h-5 text-slate-400" />
                       )}
@@ -435,28 +435,28 @@ export function Win11OverviewAndChecklistView({
                       >
                         <div
                           className={`text-sm font-medium ${
-                            checked ? 'line-through text-slate-500' : 'text-slate-900'
+                            checked ? 'line-through text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-slate-100'
                           }`}
                         >
                           {step.title}
                         </div>
-                        <p className="text-xs text-slate-600 leading-relaxed mt-1">
+                        <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed mt-1">
                           {step.description}
                         </p>
                       </button>
 
-                      <div className="flex items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-md px-3 py-2">
-                        <code className="text-xs font-mono text-slate-800 break-all">
+                      <div className="flex items-center justify-between gap-2 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-md px-3 py-2">
+                        <code className="text-xs font-mono text-slate-800 dark:text-slate-200 break-all">
                           {step.command}
                         </code>
                         <button
                           type="button"
                           onClick={() => handleCopyText(step.id, step.command, 'PowerShell command')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded transition-colors whitespace-nowrap shrink-0"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700/80 rounded transition-colors whitespace-nowrap shrink-0"
                         >
                           {copiedId === step.id ? (
                             <>
-                              <Check className="w-3.5 h-3.5 text-emerald-600" />
+                              <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                               Copied
                             </>
                           ) : (
@@ -475,15 +475,15 @@ export function Win11OverviewAndChecklistView({
           </div>
 
           {/* Run as Windows 11 Desktop App Card */}
-          <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-            <div className="flex items-start justify-between gap-4 pb-3 border-b border-slate-100">
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
+            <div className="flex items-start justify-between gap-4 pb-3 border-b border-slate-100 dark:border-slate-800/80">
               <div className="flex items-start gap-2.5">
-                <Monitor className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
+                <Monitor className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0 mt-0.5" />
                 <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
+                  <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                     Run as a Windows 11 Desktop App (Edge App Mode)
                   </h2>
-                  <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">
                     Pin this workbench as a distraction-free Windows 11 desktop window using Microsoft Edge&apos;s <span className="font-mono">--app</span> flag (works against local <span className="font-mono">http://localhost:3000</span> or a local <span className="font-mono">file:///</span> HTML export with zero browser tabs or address bar).
                   </p>
                 </div>
@@ -493,11 +493,11 @@ export function Win11OverviewAndChecklistView({
                 onClick={() =>
                   handleCopyText('desktop_shortcut', DESKTOP_SHORTCUT_PS, 'Edge shortcut script')
                 }
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700/80 rounded-md transition-colors whitespace-nowrap shrink-0"
               >
                 {copiedId === 'desktop_shortcut' ? (
                   <>
-                    <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
                     Copied
                   </>
                 ) : (
@@ -508,7 +508,7 @@ export function Win11OverviewAndChecklistView({
                 )}
               </button>
             </div>
-            <pre className="p-3.5 text-xs font-mono leading-relaxed text-slate-800 bg-slate-50 border border-slate-200 rounded-md overflow-x-auto">
+            <pre className="p-3.5 text-xs font-mono leading-relaxed text-slate-800 dark:text-slate-200 bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 rounded-md overflow-x-auto">
               <code>{DESKTOP_SHORTCUT_PS}</code>
             </pre>
           </section>

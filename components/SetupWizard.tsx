@@ -305,15 +305,15 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-200 dark:border-slate-800">
         <div className="space-y-1.5 max-w-3xl">
-          <p className="text-xs font-medium text-blue-700">
+          <p className="text-xs font-medium text-blue-700 dark:text-blue-400">
             Guided Configuration · Local Persistence · Auto-Normalized Paths
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 text-balance">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
             Environment Setup Wizard
           </h1>
-          <p className="text-sm text-slate-600 leading-relaxed">
+          <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
             Configure your local Ghidra, JAVA_HOME, and Hopper paths step-by-step. Settings are
             sanitized and saved to browser local storage (never storing secret API keys) and synced
             directly with the AI Readiness Dashboard and Self-Heal Engine.
@@ -323,7 +323,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
         <button
           type="button"
           onClick={handleReset}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md transition-colors whitespace-nowrap shrink-0"
         >
           <RotateCcw className="w-3.5 h-3.5" />
           Reset Saved Paths
@@ -331,7 +331,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
       </div>
 
       {/* Stepper Bar */}
-      <nav aria-label="Setup wizard steps" className="bg-white border border-slate-200 rounded-lg p-3">
+      <nav aria-label="Setup wizard steps" className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3">
         <ol className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           {STEPS.map((item) => {
             const isActive = step === item.id;
@@ -347,8 +347,8 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                   aria-current={isActive ? 'step' : undefined}
                   className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-left transition-colors ${
                     isActive
-                      ? 'bg-blue-50 text-blue-900 border border-blue-200'
-                      : 'text-slate-600 hover:bg-slate-50 border border-transparent'
+                      ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-900 dark:text-blue-200 border border-blue-200 dark:border-blue-800/80'
+                      : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/70 border border-transparent'
                   }`}
                 >
                   <span
@@ -356,15 +356,15 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                       isActive
                         ? 'bg-blue-700 text-white'
                         : isCompleted
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-slate-100 text-slate-600'
+                        ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     {isCompleted && !isActive ? <Check className="w-3.5 h-3.5" /> : item.id}
                   </span>
                   <div className="min-w-0">
                     <div className="text-xs font-semibold truncate">{item.title}</div>
-                    <div className="text-[11px] text-slate-500">Step {item.id} of 4</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Step {item.id} of 4</div>
                   </div>
                 </button>
               </li>
@@ -375,20 +375,20 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
 
       {/* Main Step Card + Live Persistence Sidebar */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        <section className="xl:col-span-8 bg-white border border-slate-200 rounded-lg p-6 space-y-6">
+        <section className="xl:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-6">
           {step === 1 && (
             <div className="space-y-5">
               <div className="space-y-1">
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                   Step 1: Select Host OS &amp; Ghidra 12.2+ Directory
                 </h2>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                   Choose your target workstation platform and point <span className="font-mono">GHIDRA_INSTALL_DIR</span> to an extracted Ghidra 12.2+ PUBLIC directory containing <span className="font-mono">support/analyzeHeadless</span>.
                 </p>
               </div>
 
               <div className="space-y-2">
-                <span className="block text-xs font-medium text-slate-700">
+                <span className="block text-xs font-medium text-slate-700 dark:text-slate-300">
                   Target Host OS Profile
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
@@ -399,8 +399,8 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                       onClick={() => setTargetOs(os.id)}
                       className={`px-3 py-2 text-xs font-medium rounded-md border text-left transition-colors ${
                         targetOs === os.id
-                          ? 'bg-blue-50 border-blue-600 text-blue-900'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                          ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-600 text-blue-900 dark:text-blue-200'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                       }`}
                     >
                       {os.label}
@@ -412,7 +412,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
               <div className="space-y-2">
                 <label
                   htmlFor="wizard-ghidra-path"
-                  className="block text-xs font-medium text-slate-700"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                 >
                   GHIDRA_INSTALL_DIR Path
                 </label>
@@ -423,26 +423,26 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                     value={ghidraPath}
                     onChange={(e) => setGhidraPath(e.target.value)}
                     placeholder={activeOs.ghidraExample}
-                    className="flex-1 px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                    className="flex-1 px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                   />
                   <button
                     type="button"
                     onClick={() => setGhidraPath(activeOs.ghidraExample)}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md whitespace-nowrap shrink-0"
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
                     Use {activeOs.label} Default
                   </button>
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-1">
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Leave blank if you only intend to run engine-free Static JS/Electron analysis.
                   </p>
                   <button
                     type="button"
                     onClick={() => handleProbeStep('ghidra')}
                     disabled={probing}
-                    className="text-xs font-medium text-blue-700 hover:text-blue-800 whitespace-nowrap"
+                    className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 whitespace-nowrap"
                   >
                     {probing ? 'Probing...' : 'Test Path on Server'}
                   </button>
@@ -454,10 +454,10 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
           {step === 2 && (
             <div className="space-y-5">
               <div className="space-y-1">
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                   Step 2: Configure 64-bit Full JDK (JAVA_HOME)
                 </h2>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                   Ghidra 12.2+ requires a 64-bit full JDK 25+ matching your CPU architecture with both <span className="font-mono">bin/java</span> and <span className="font-mono">bin/javac</span>. JRE-only installations are rejected.
                 </p>
               </div>
@@ -465,7 +465,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
               <div className="space-y-2">
                 <label
                   htmlFor="wizard-java-home"
-                  className="block text-xs font-medium text-slate-700"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                 >
                   JAVA_HOME Directory
                 </label>
@@ -476,26 +476,26 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                     value={javaHome}
                     onChange={(e) => setJavaHome(e.target.value)}
                     placeholder={activeOs.javaExample}
-                    className="flex-1 px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                    className="flex-1 px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                   />
                   <button
                     type="button"
                     onClick={() => setJavaHome(activeOs.javaExample)}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md whitespace-nowrap shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md whitespace-nowrap shrink-0"
                   >
                     <FolderOpen className="w-3.5 h-3.5" />
                     Use {activeOs.label} Default
                   </button>
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-1">
-                  <p className="text-[11px] text-slate-500">
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
                     Ambient <span className="font-mono">_JAVA_OPTIONS</span> flags are automatically stripped by REA.
                   </p>
                   <button
                     type="button"
                     onClick={() => handleProbeStep('jdk')}
                     disabled={probing}
-                    className="text-xs font-medium text-blue-700 hover:text-blue-800 whitespace-nowrap"
+                    className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 whitespace-nowrap"
                   >
                     {probing ? 'Probing...' : 'Test JDK on Server'}
                   </button>
@@ -507,20 +507,20 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
           {step === 3 && (
             <div className="space-y-5">
               <div className="space-y-1">
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                   Step 3: Hopper Disassembler Path (Optional POSIX Engine)
                 </h2>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                   Hopper is supported on macOS 12+ and supported Linux x86_64 distributions. On Windows 11 and Linux ARM64, leave this blank—REA automatically routes native binaries to Ghidra 12.2+.
                 </p>
               </div>
 
               {!activeOs.hopperSupported && (
-                <div className="p-3.5 rounded-md bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+                <div className="p-3.5 rounded-md bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
                   <div>
                     <div className="font-semibold">Hopper is unavailable on {activeOs.label}</div>
-                    <p className="text-[11px] mt-0.5 text-amber-800">
+                    <p className="text-[11px] mt-0.5 text-amber-800 dark:text-amber-300">
                       You can safely leave this empty and proceed to Step 4. If a path is entered for Windows 11, the Self-Heal normalizer automatically clears it to prevent launch errors.
                     </p>
                   </div>
@@ -530,7 +530,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
               <div className="space-y-2">
                 <label
                   htmlFor="wizard-hopper-path"
-                  className="block text-xs font-medium text-slate-700"
+                  className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                 >
                   HOPPER_PATH Executable
                 </label>
@@ -543,13 +543,13 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                     placeholder={
                       activeOs.hopperExample || 'Not applicable on this OS (leave empty)'
                     }
-                    className="flex-1 px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                    className="flex-1 px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                   />
                   {activeOs.hopperExample && (
                     <button
                       type="button"
                       onClick={() => setHopperPath(activeOs.hopperExample)}
-                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md whitespace-nowrap shrink-0"
+                      className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md whitespace-nowrap shrink-0"
                     >
                       <FolderOpen className="w-3.5 h-3.5" />
                       Use {activeOs.label} Default
@@ -561,7 +561,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                     type="button"
                     onClick={() => handleProbeStep('hopper')}
                     disabled={probing}
-                    className="text-xs font-medium text-blue-700 hover:text-blue-800 whitespace-nowrap"
+                    className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300 whitespace-nowrap"
                   >
                     {probing ? 'Probing...' : 'Test Hopper on Server'}
                   </button>
@@ -573,10 +573,10 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
           {step === 4 && (
             <div className="space-y-5">
               <div className="space-y-1">
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
                   Step 4: Runtime Tuning, Auto-Check &amp; Persistence
                 </h2>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                   Review JVM memory, timeout guards, provider routing, and log verbosity before persisting your environment configuration to local storage and executing live verification.
                 </p>
               </div>
@@ -585,7 +585,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                 <div>
                   <label
                     htmlFor="wizard-max-mem"
-                    className="block text-xs font-medium text-slate-700 mb-1"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                   >
                     GHIDRA_HEADLESS_MAXMEM
                   </label>
@@ -595,13 +595,13 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                     value={ghidraHeadlessMaxMem}
                     onChange={(e) => setGhidraHeadlessMaxMem(e.target.value)}
                     placeholder="2G"
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="wizard-provider"
-                    className="block text-xs font-medium text-slate-700 mb-1"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                   >
                     REA_ANALYSIS_PROVIDER
                   </label>
@@ -613,7 +613,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                         e.target.value as NormalizedEnvConfig['reaAnalysisProvider']
                       )
                     }
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                   >
                     <option value="auto">auto (recommended)</option>
                     <option value="ghidra">ghidra</option>
@@ -624,7 +624,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                 <div>
                   <label
                     htmlFor="wizard-log-level"
-                    className="block text-xs font-medium text-slate-700 mb-1"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                   >
                     REA_LOG_LEVEL
                   </label>
@@ -636,7 +636,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                         e.target.value as NormalizedEnvConfig['reaLogLevel']
                       )
                     }
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                   >
                     <option value="info">info (default)</option>
                     <option value="debug">debug</option>
@@ -647,7 +647,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                 <div>
                   <label
                     htmlFor="wizard-startup-timeout"
-                    className="block text-xs font-medium text-slate-700 mb-1"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                   >
                     REA_GHIDRA_STARTUP_TIMEOUT_MS
                   </label>
@@ -657,13 +657,13 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                     value={reaStartupTimeoutMs}
                     onChange={(e) => setReaStartupTimeoutMs(e.target.value)}
                     placeholder="330000"
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="wizard-decompile-timeout"
-                    className="block text-xs font-medium text-slate-700 mb-1"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                   >
                     REA_GHIDRA_DECOMPILE_TIMEOUT_SECONDS
                   </label>
@@ -673,18 +673,18 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                     value={reaDecompileTimeoutSec}
                     onChange={(e) => setReaDecompileTimeoutSec(e.target.value)}
                     placeholder="60"
-                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white"
+                    className="w-full px-3 py-2 text-xs font-mono bg-slate-50 dark:bg-slate-800/60 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-600 focus:bg-white dark:focus:bg-slate-900"
                   />
                 </div>
               </div>
 
               {previewCorrection.corrections.length > 0 && (
-                <div className="p-3.5 rounded-md bg-blue-50 border border-blue-200 space-y-1.5">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-900">
+                <div className="p-3.5 rounded-md bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800/80 space-y-1.5">
+                  <div className="flex items-center gap-1.5 text-xs font-semibold text-blue-900 dark:text-blue-200">
                     <Sparkles className="w-3.5 h-3.5" />
                     Self-Heal Auto-Corrections Pending on Save ({previewCorrection.corrections.length})
                   </div>
-                  <ul className="space-y-1 text-[11px] text-blue-800">
+                  <ul className="space-y-1 text-[11px] text-blue-800 dark:text-blue-300">
                     {previewCorrection.corrections.map((c) => (
                       <li key={c.field}>
                         <span className="font-mono font-medium">{c.field}</span>: {c.reason}
@@ -695,9 +695,9 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
               )}
 
               {lastVerifiedReport && (
-                <div className="p-3.5 rounded-md bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3 text-xs text-emerald-900">
+                <div className="p-3.5 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/70 flex items-center justify-between gap-3 text-xs text-emerald-900 dark:text-emerald-200">
                   <div className="flex items-center gap-2">
-                    <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                    <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
                     <span>
                       Persisted and verified — AI Readiness:{' '}
                       <strong className="font-mono tabular-nums">
@@ -705,7 +705,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                       </strong>
                     </span>
                   </div>
-                  <span className="font-mono text-[11px] text-emerald-800">
+                  <span className="font-mono text-[11px] text-emerald-800 dark:text-emerald-300">
                     {lastVerifiedReport.platform}/{lastVerifiedReport.arch}
                   </span>
                 </div>
@@ -716,14 +716,14 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
           {stepProbeNote && (
             <div
               role="status"
-              className="p-3 rounded-md bg-slate-50 border border-slate-200 text-xs text-slate-700 font-mono"
+              className="p-3 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs text-slate-700 dark:text-slate-300 font-mono"
             >
               {stepProbeNote}
             </div>
           )}
 
           {/* Wizard Navigation Footer */}
-          <div className="pt-4 border-t border-slate-200 flex items-center justify-between gap-3">
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
             <button
               type="button"
               onClick={() => {
@@ -731,7 +731,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                 setStepProbeNote(null);
               }}
               disabled={step === 1}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-40 rounded-md transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-40 rounded-md transition-colors whitespace-nowrap"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Back
@@ -745,7 +745,7 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                     setStep((prev) => Math.min(4, prev + 1));
                     setStepProbeNote(null);
                   }}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 rounded-md transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 rounded-md transition-colors whitespace-nowrap"
                 >
                   Next Step
                   <ArrowRight className="w-3.5 h-3.5" />
@@ -775,26 +775,26 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
         </section>
 
         {/* Sanitized Persistence & Export Preview Panel */}
-        <aside className="xl:col-span-4 bg-white border border-slate-200 rounded-lg p-5 space-y-4">
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100">
+        <aside className="xl:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-4">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800/80">
             <div className="flex items-center gap-2">
-              <SlidersHorizontal className="w-4 h-4 text-blue-700 shrink-0" />
-              <h2 className="text-sm font-semibold text-slate-900">
+              <SlidersHorizontal className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
+              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
                 Environment Export &amp; Storage
               </h2>
             </div>
-            <span className="text-[11px] font-mono text-slate-500">localStorage</span>
+            <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">localStorage</span>
           </div>
 
-          <div className="flex items-start gap-2 text-xs text-slate-600">
-            <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-400">
+            <ShieldCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0 mt-0.5" />
             <span>
               Only allowlisted tool paths and tuning flags are persisted locally. Server secrets
               like <span className="font-mono">GEMINI_API_KEY</span> are never stored in the browser.
             </span>
           </div>
 
-          <div className="grid grid-cols-4 gap-1 bg-slate-100 p-1 rounded-md border border-slate-200">
+          <div className="grid grid-cols-4 gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-md border border-slate-200 dark:border-slate-800">
             {(
               [
                 { id: 'json', label: 'JSON' },
@@ -809,8 +809,8 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
                 onClick={() => setSidebarPreviewMode(tab.id)}
                 className={`py-1 text-[11px] font-medium rounded transition-colors ${
                   sidebarPreviewMode === tab.id
-                    ? 'bg-white text-slate-900 border border-slate-200/80'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200/80 dark:border-slate-800'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
                 {tab.label}
@@ -853,9 +853,9 @@ export function SetupWizard({ onComplete, onToast }: SetupWizardProps) {
             maxHeightClass="max-h-[260px]"
           />
 
-          <div className="text-[11px] text-slate-500 flex items-center justify-between pt-1">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center justify-between pt-1">
             <span>Persistence Status</span>
-            <span className="font-mono text-slate-700">
+            <span className="font-mono text-slate-700 dark:text-slate-300">
               {persisted.savedAt
                 ? `Saved ${new Date(persisted.savedAt).toLocaleTimeString()}`
                 : 'Not yet saved'}

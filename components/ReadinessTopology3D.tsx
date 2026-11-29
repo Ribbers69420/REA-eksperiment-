@@ -15,6 +15,7 @@ import {
   ReadinessSceneController,
   createReadinessTopologyScene,
 } from '@/lib/readiness-3d-scene';
+import { useWorkbenchTheme } from '@/lib/theme-store';
 
 const SHORT_LABELS: Record<ExternalToolCheck['id'], string> = {
   nodejs: 'Node.js',
@@ -54,6 +55,8 @@ export function ReadinessTopology3D({
   const [activePreset, setActivePreset] = useState<CameraPresetId>('overview');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+  const { isDark } = useWorkbenchTheme();
+  const initialDarkRef = useRef(isDark);
 
   useEffect(() => {
     onSelectToolRef.current = onSelectTool;
@@ -68,6 +71,7 @@ export function ReadinessTopology3D({
     });
     controllerRef.current = ctrl;
     ctrl.updateStatus(initialPropsRef.current.overallStatus, initialPropsRef.current.tools);
+    ctrl.setDarkTheme(initialDarkRef.current);
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (
@@ -96,6 +100,11 @@ export function ReadinessTopology3D({
   useEffect(() => {
     controllerRef.current?.updateStatus(overallStatus, tools);
   }, [overallStatus, tools]);
+
+  // Sync dark mode backdrop without tearing down WebGL context
+  useEffect(() => {
+    controllerRef.current?.setDarkTheme(isDark);
+  }, [isDark]);
 
   // Sync selected tool highlight & damped focus
   useEffect(() => {
@@ -127,8 +136,8 @@ export function ReadinessTopology3D({
     <div
       className={
         fullscreen
-          ? 'fixed inset-0 z-50 w-screen h-screen bg-[#eef2f7] overflow-hidden'
-          : 'relative w-full h-[430px] sm:h-[490px] rounded-lg border border-slate-200 bg-[#eef2f7] overflow-hidden'
+          ? 'fixed inset-0 z-50 w-screen h-screen bg-[#eef2f7] dark:bg-[#0b1220] overflow-hidden'
+          : 'relative w-full h-[430px] sm:h-[490px] rounded-lg border border-slate-200 dark:border-slate-800 bg-[#eef2f7] dark:bg-[#0b1220] overflow-hidden'
       }
     >
       {/* Isolated WebGL Canvas Mount — zero React children */}
@@ -139,13 +148,13 @@ export function ReadinessTopology3D({
       />
 
       {/* Minimal Top-Left Spec Badge (solid surface, zero backdrop-filter, zero pulsating dots) */}
-      <div className="pointer-events-none absolute top-3.5 left-3.5 z-10 flex items-center gap-2.5 px-3 py-2 rounded-md bg-[#ffffffeb] border border-slate-200 shadow-xs">
+      <div className="pointer-events-none absolute top-3.5 left-3.5 z-10 flex items-center gap-2.5 px-3 py-2 rounded-md bg-[#ffffffeb] dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 shadow-xs">
         <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${STATUS_DOT_COLOR[overallStatus]}`} />
         <div className="leading-tight">
-          <div className="text-xs font-semibold text-slate-900">
+          <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
             3D AI Readiness Topology · <span className="font-mono tabular-nums">{overallScore}%</span>
           </div>
-          <div className="text-[11px] text-slate-600">
+          <div className="text-[11px] text-slate-600 dark:text-slate-400">
             {selectedTool
               ? `Inspecting: ${selectedTool.name} (${selectedTool.status})`
               : 'Click any satellite node or drag to orbit'}
@@ -158,7 +167,7 @@ export function ReadinessTopology3D({
         type="button"
         onClick={() => setFullscreen((prev) => !prev)}
         aria-label={fullscreen ? 'Exit full-screen 3D view' : 'Expand full-screen 3D view'}
-        className="absolute top-3.5 right-3.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-800 bg-[#ffffffeb] hover:bg-white border border-slate-200 rounded-md shadow-xs transition-colors"
+        className="absolute top-3.5 right-3.5 z-10 inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:text-slate-100 bg-[#ffffffeb] dark:bg-slate-900/95 hover:bg-white dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md shadow-xs transition-colors"
       >
         {fullscreen ? (
           <>
@@ -178,7 +187,7 @@ export function ReadinessTopology3D({
         <button
           type="button"
           onClick={() => setDockCollapsed((prev) => !prev)}
-          className="inline-flex items-center gap-1 px-3 py-1 text-[11px] font-medium text-slate-700 bg-[#fffffff0] hover:bg-white border border-slate-200 rounded-t-md shadow-xs transition-colors"
+          className="inline-flex items-center gap-1 px-3 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-[#fffffff0] dark:bg-slate-900/95 hover:bg-white dark:hover:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-t-md shadow-xs transition-colors"
         >
           {dockCollapsed ? (
             <>
@@ -194,10 +203,10 @@ export function ReadinessTopology3D({
         </button>
 
         {!dockCollapsed && (
-          <div className="px-3.5 py-2.5 rounded-lg bg-[#fffffff2] border border-slate-200 shadow-sm flex flex-wrap items-center justify-center gap-3">
+          <div className="px-3.5 py-2.5 rounded-lg bg-[#fffffff2] dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 shadow-sm flex flex-wrap items-center justify-center gap-3">
             {/* Exploded View Slider */}
-            <label className="flex items-center gap-2 text-xs text-slate-700 whitespace-nowrap">
-              <Layers className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+            <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
+              <Layers className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
               <span className="font-medium">Explode</span>
               <input
                 type="range"
@@ -208,12 +217,12 @@ export function ReadinessTopology3D({
                 aria-label="Exploded view separation"
                 className="w-20 accent-blue-700 cursor-pointer"
               />
-              <span className="font-mono tabular-nums text-[11px] text-slate-500 w-7">
+              <span className="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 w-7">
                 {explodePct}%
               </span>
             </label>
 
-            <span className="hidden sm:inline-block h-4 w-px bg-slate-200" aria-hidden="true" />
+            <span className="hidden sm:inline-block h-4 w-px bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
 
             {/* Camera Presets */}
             <div className="flex items-center gap-1">
@@ -230,8 +239,8 @@ export function ReadinessTopology3D({
                   onClick={() => handlePreset(id)}
                   className={`px-2 py-1 text-[11px] font-medium rounded transition-colors whitespace-nowrap ${
                     activePreset === id && !selectedToolId
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-700 hover:bg-slate-100'
+                      ? 'bg-slate-900 dark:bg-blue-600 text-white'
+                      : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/80'
                   }`}
                 >
                   {label}
@@ -244,13 +253,13 @@ export function ReadinessTopology3D({
                   handleExplodeChange(0);
                   handlePreset('overview');
                 }}
-                className="p-1 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded transition-colors"
+                className="p-1 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700/80 rounded transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
               </button>
             </div>
 
-            <span className="hidden sm:inline-block h-4 w-px bg-slate-200" aria-hidden="true" />
+            <span className="hidden sm:inline-block h-4 w-px bg-slate-200 dark:bg-slate-800" aria-hidden="true" />
 
             {/* Tool Satellite Focus Buttons */}
             <div className="flex flex-wrap items-center gap-1">
@@ -263,8 +272,8 @@ export function ReadinessTopology3D({
                     onClick={() => onSelectTool(active ? null : tool.id)}
                     className={`inline-flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium rounded border transition-colors whitespace-nowrap ${
                       active
-                        ? 'bg-blue-50 border-blue-600 text-blue-900'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        ? 'bg-blue-50 dark:bg-blue-950/50 border-blue-600 text-blue-900 dark:text-blue-200'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/70'
                     }`}
                   >
                     <span

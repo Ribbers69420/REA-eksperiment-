@@ -11,12 +11,14 @@ import {
   LogIn,
   LogOut,
   Menu,
+  Moon,
   Pause,
   Play,
   ScrollText,
   ShieldCheck,
   SlidersHorizontal,
   Stethoscope,
+  Sun,
   Wand2,
   X,
 } from 'lucide-react';
@@ -39,6 +41,7 @@ import {
   appendWorkbenchActivity,
   useWorkbenchActivityLog,
 } from '@/lib/workbench-activity-store';
+import { useWorkbenchTheme } from '@/lib/theme-store';
 import { useFirebase } from './FirebaseProvider';
 import { AiReadinessDashboard } from './AiReadinessDashboard';
 import { RuntimeValidator } from './RuntimeValidator';
@@ -139,6 +142,7 @@ export function WorkbenchShell() {
   const checkedSteps = useWin11Checklist();
   const persistedEnv = useWorkbenchEnvConfig();
   const activityEntries = useWorkbenchActivityLog();
+  const { isDark, toggleTheme } = useWorkbenchTheme();
   const [activeNav, setActiveNav] = useState<NavSectionId>('ai_readiness');
   const [win11SubView, setWin11SubView] = useState<Win11SubView>('winrea_bundle');
   const [cachedReadinessReport, setCachedReadinessReport] = useState<ReadinessReport | null>(null);
@@ -433,17 +437,17 @@ export function WorkbenchShell() {
 
   const readinessBadgeClass =
     readinessSummary?.status === 'ready'
-      ? 'bg-emerald-100 text-emerald-800'
+      ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
       : readinessSummary?.status === 'warning'
-      ? 'bg-amber-100 text-amber-800'
-      : 'bg-red-100 text-red-800';
+      ? 'bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300'
+      : 'bg-red-100 dark:bg-red-950/70 text-red-800 dark:text-red-300';
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
+    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       {/* Desktop Left Sidebar */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-slate-200">
-        <div className="h-14 px-5 flex items-center border-b border-slate-200">
-          <span className="text-base font-semibold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+      <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800">
+        <div className="h-14 px-5 flex items-center border-b border-slate-200 dark:border-slate-800">
+          <span className="text-base font-semibold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0">
             REA Workbench
           </span>
         </div>
@@ -459,8 +463,8 @@ export function WorkbenchShell() {
                 onClick={() => handleSelectNav(item.id)}
                 className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 text-sm font-medium rounded-md transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-blue-50 text-blue-800'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                    ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/80 hover:text-slate-900 dark:hover:text-slate-100'
                 }`}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
@@ -475,12 +479,12 @@ export function WorkbenchShell() {
                   </span>
                 )}
                 {item.id === 'setup_wizard' && persistedEnv.wizardCompleted && (
-                  <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">
+                  <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 shrink-0">
                     Saved
                   </span>
                 )}
                 {item.id === 'activity_log' && activityEntries.length > 0 && (
-                  <span className="font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">
+                  <span className="font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
                     {activityEntries.length}
                   </span>
                 )}
@@ -488,15 +492,15 @@ export function WorkbenchShell() {
                   <span
                     className={`font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded shrink-0 ${
                       checklistDone === checklistTotal
-                        ? 'bg-emerald-100 text-emerald-800'
-                        : 'bg-slate-100 text-slate-600'
+                        ? 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
                     }`}
                   >
                     {checklistDone}/{checklistTotal}
                   </span>
                 )}
                 {item.id === 'workspace' && user && (
-                  <span className="font-mono text-xs tabular-nums text-slate-500">
+                  <span className="font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400">
                     {configs.length + runbooks.length}
                   </span>
                 )}
@@ -505,10 +509,10 @@ export function WorkbenchShell() {
           })}
         </nav>
 
-        <div className="p-3.5 border-t border-slate-200 space-y-2.5 text-xs text-slate-500">
-          <div className="p-2.5 rounded-md bg-slate-50 border border-slate-200 space-y-1.5">
+        <div className="p-3.5 border-t border-slate-200 dark:border-slate-800 space-y-2.5 text-xs text-slate-500 dark:text-slate-400">
+          <div className="p-2.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 whitespace-nowrap">
+              <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-200 whitespace-nowrap">
                 <span
                   className={`w-2 h-2 rounded-full shrink-0 ${
                     autoMaintainEnabled ? 'bg-emerald-600 animate-pulse' : 'bg-amber-500'
@@ -524,7 +528,7 @@ export function WorkbenchShell() {
                     : 'Resume autonomous maintenance'
                 }
                 onClick={() => setAutoMaintainEnabled((prev) => !prev)}
-                className="p-1 text-slate-600 hover:text-slate-900 hover:bg-slate-200/70 rounded transition-colors"
+                className="p-1 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-200/70 dark:hover:bg-slate-700 rounded transition-colors"
               >
                 {autoMaintainEnabled ? (
                   <Pause className="w-3 h-3" />
@@ -533,13 +537,13 @@ export function WorkbenchShell() {
                 )}
               </button>
             </div>
-            <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500">
+            <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
               <span>Cycle #{maintenanceState.cycleCount}</span>
               <span>{maintenanceState.totalRepairs} repairs</span>
             </div>
           </div>
           <div className="px-0.5 space-y-0.5">
-            <div className="font-medium text-slate-700">morluto/rea · Docs Aligned</div>
+            <div className="font-medium text-slate-700 dark:text-slate-300">morluto/rea · Docs Aligned</div>
             <div className="font-mono tabular-nums">Node 22.23.4+ · Ghidra 12.2+</div>
           </div>
         </div>
@@ -562,15 +566,15 @@ export function WorkbenchShell() {
               animate={{ x: 0 }}
               exit={{ x: -260 }}
               transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
-              className="relative w-64 max-w-[80vw] bg-white border-r border-slate-200 flex flex-col z-10"
+              className="relative w-64 max-w-[80vw] bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col z-10"
             >
-              <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200">
-                <span className="text-base font-semibold text-slate-900">REA Workbench</span>
+              <div className="h-14 px-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
+                <span className="text-base font-semibold text-slate-900 dark:text-slate-100">REA Workbench</span>
                 <button
                   type="button"
                   aria-label="Close navigation menu"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="p-2 text-slate-600 hover:text-slate-900 rounded-md"
+                  className="p-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-md"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -586,8 +590,8 @@ export function WorkbenchShell() {
                       onClick={() => handleSelectNav(item.id)}
                       className={`w-full flex items-center justify-between gap-2.5 px-3 py-2.5 text-sm font-medium rounded-md transition-colors ${
                         active
-                          ? 'bg-blue-50 text-blue-800'
-                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                          ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300'
+                          : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/80 hover:text-slate-900 dark:hover:text-slate-100'
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
@@ -602,17 +606,17 @@ export function WorkbenchShell() {
                         </span>
                       )}
                       {item.id === 'setup_wizard' && persistedEnv.wizardCompleted && (
-                        <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 shrink-0">
+                        <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-800 dark:text-emerald-300 shrink-0">
                           Saved
                         </span>
                       )}
                       {item.id === 'activity_log' && activityEntries.length > 0 && (
-                        <span className="font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 shrink-0">
+                        <span className="font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 shrink-0">
                           {activityEntries.length}
                         </span>
                       )}
                       {item.id === 'win11_overview' && (
-                        <span className="font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
+                        <span className="font-mono text-[11px] tabular-nums px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 shrink-0">
                           {checklistDone}/{checklistTotal}
                         </span>
                       )}
@@ -620,9 +624,9 @@ export function WorkbenchShell() {
                   );
                 })}
               </nav>
-              <div className="p-3.5 border-t border-slate-200 text-xs text-slate-500">
+              <div className="p-3.5 border-t border-slate-200 dark:border-slate-800 text-xs text-slate-500 dark:text-slate-400">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-800">
+                  <span className="inline-flex items-center gap-1.5 font-medium text-slate-800 dark:text-slate-200">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
                         autoMaintainEnabled ? 'bg-emerald-600 animate-pulse' : 'bg-amber-500'
@@ -643,31 +647,51 @@ export function WorkbenchShell() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Bar (SaaS Dashboard Contract: Breadcrumb on left, 1 primary action on right) */}
-        <header className="h-14 px-4 sm:px-6 bg-white border-b border-slate-200 flex items-center justify-between gap-4 sticky top-0 z-20">
+        <header className="h-14 px-4 sm:px-6 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 sticky top-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900 rounded-md"
+              className="lg:hidden p-2 -ml-2 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 rounded-md"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <span className="text-sm font-medium text-slate-700 truncate">
+            <span className="text-sm font-medium text-slate-700 dark:text-slate-300 truncate">
               {activeMeta.breadcrumb}
             </span>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-pressed={isDark}
+              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              {isDark ? (
+                <>
+                  <Sun className="w-3.5 h-3.5 text-amber-400" />
+                  <span className="hidden sm:inline">Light</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-3.5 h-3.5 text-slate-600 dark:text-slate-400" />
+                  <span className="hidden sm:inline">Dark</span>
+                </>
+              )}
+            </button>
             {user ? (
               <div className="flex items-center gap-3">
-                <span className="hidden sm:inline text-xs text-slate-600 max-w-[180px] truncate">
+                <span className="hidden sm:inline text-xs text-slate-600 dark:text-slate-300 max-w-[180px] truncate">
                   {user.email}
                 </span>
                 <button
                   type="button"
                   onClick={signOutUser}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded-md transition-colors whitespace-nowrap shrink-0"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   Sign out
@@ -678,7 +702,7 @@ export function WorkbenchShell() {
                 type="button"
                 onClick={signInWithGoogle}
                 disabled={signingIn}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 hover:bg-slate-800 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-500 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap shrink-0"
               >
                 <LogIn className="w-3.5 h-3.5" />
                 {signingIn ? 'Signing in...' : 'Sign in'}
@@ -688,7 +712,7 @@ export function WorkbenchShell() {
         </header>
 
         {authError && (
-          <div className="px-4 sm:px-6 py-2.5 bg-red-50 border-b border-red-200 flex items-center justify-between gap-4 text-xs text-red-800">
+          <div className="px-4 sm:px-6 py-2.5 bg-red-50 dark:bg-red-950/40 border-b border-red-200 dark:border-red-800/70 flex items-center justify-between gap-4 text-xs text-red-800 dark:text-red-300">
             <span>{authError}</span>
             <button
               type="button"
@@ -703,7 +727,7 @@ export function WorkbenchShell() {
         {toastMessage && (
           <div
             role="status"
-            className="px-4 sm:px-6 py-2.5 bg-emerald-50 border-b border-emerald-200 text-xs font-medium text-emerald-900"
+            className="px-4 sm:px-6 py-2.5 bg-emerald-50 dark:bg-emerald-950/40 border-b border-emerald-200 dark:border-emerald-800/70 text-xs font-medium text-emerald-900 dark:text-emerald-200"
           >
             {toastMessage}
           </div>

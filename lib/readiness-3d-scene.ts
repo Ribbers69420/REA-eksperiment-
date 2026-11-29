@@ -10,6 +10,7 @@ export interface ReadinessSceneController {
   setExplodeFactor: (value: number) => void;
   setCameraPreset: (preset: CameraPresetId) => void;
   focusTool: (toolId: ExternalToolCheck['id'] | null) => void;
+  setDarkTheme: (dark: boolean) => void;
   resize: () => void;
   dispose: () => void;
 }
@@ -876,6 +877,19 @@ export function createReadinessTopologyScene(
     requestRender();
   };
 
+  const setDarkTheme = (dark: boolean) => {
+    const bgHex = dark ? 0x0b1220 : 0xeef2f7;
+    if (scene.background instanceof THREE.Color) {
+      scene.background.setHex(bgHex);
+    } else {
+      scene.background = new THREE.Color(bgHex);
+    }
+    if (scene.fog instanceof THREE.Fog) {
+      scene.fog.color.setHex(bgHex);
+    }
+    requestRender();
+  };
+
   // Trigger initial draw
   requestRender();
 
@@ -904,6 +918,7 @@ export function createReadinessTopologyScene(
     setExplodeFactor,
     setCameraPreset,
     focusTool,
+    setDarkTheme,
     resize,
     dispose,
   };

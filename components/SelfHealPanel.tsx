@@ -201,16 +201,16 @@ export function SelfHealPanel({
     : 'Initializing...';
 
   return (
-    <section className="bg-white border border-slate-200 rounded-lg p-5 space-y-5">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+    <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-5 space-y-5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800/80">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <Wrench className="w-4 h-4 text-blue-700 shrink-0" />
-            <h2 className="text-sm font-semibold text-slate-900">
+            <Wrench className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
               Autonomous Self-Heal Engine &amp; Dependency Auto-Updater
             </h2>
           </div>
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-slate-600 dark:text-slate-400">
             Continuously monitors environment variables, managed Ghidra/JDK/Hopper paths, workspace packages, and npm <span className="font-mono">_npx</span> caches—remediating issues automatically in real time.
           </p>
         </div>
@@ -220,7 +220,7 @@ export function SelfHealPanel({
             type="button"
             onClick={() => executeAction('scan')}
             disabled={Boolean(runningAction) || loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${runningAction === 'scan' ? 'animate-spin' : ''}`}
@@ -231,7 +231,7 @@ export function SelfHealPanel({
             type="button"
             onClick={() => executeAction('verify_and_install_deps')}
             disabled={Boolean(runningAction) || loading}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 rounded-md transition-colors whitespace-nowrap"
           >
             {runningAction === 'verify_and_install_deps' ? (
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -258,9 +258,9 @@ export function SelfHealPanel({
 
       {/* Real-Time Autonomous Maintenance Guardian Banner */}
       {maintenanceStatus && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 py-2.5 rounded-md border border-emerald-200/80 bg-emerald-50/50 text-xs">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-700">
-            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-3.5 py-2.5 rounded-md border border-emerald-200/80 dark:border-emerald-800/70 bg-emerald-50/50 dark:bg-emerald-950/40 text-xs">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-slate-700 dark:text-slate-300">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
                   maintenanceStatus.enabled
@@ -268,28 +268,28 @@ export function SelfHealPanel({
                     : 'bg-amber-500'
                 }`}
               />
-              <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
               Real-Time Auto-Maintain:{' '}
-              <span className={maintenanceStatus.enabled ? 'text-emerald-800' : 'text-amber-800'}>
+              <span className={maintenanceStatus.enabled ? 'text-emerald-800 dark:text-emerald-300' : 'text-amber-800 dark:text-amber-300'}>
                 {maintenanceStatus.enabled ? 'Active (20s loop)' : 'Paused'}
               </span>
             </span>
             <span className="text-slate-300" aria-hidden="true">
               ·
             </span>
-            <span className="font-mono tabular-nums text-slate-700">
+            <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
               Cycle #{maintenanceStatus.cycleCount}
             </span>
             <span className="text-slate-300" aria-hidden="true">
               ·
             </span>
-            <span className="font-mono tabular-nums text-slate-700">
+            <span className="font-mono tabular-nums text-slate-700 dark:text-slate-300">
               Last Check: {formattedLastCheck}
             </span>
             <span className="text-slate-300" aria-hidden="true">
               ·
             </span>
-            <span className="font-mono tabular-nums text-emerald-800">
+            <span className="font-mono tabular-nums text-emerald-800 dark:text-emerald-300">
               {maintenanceStatus.totalRepairs} Auto-Repairs
             </span>
           </div>
@@ -300,7 +300,7 @@ export function SelfHealPanel({
                 type="button"
                 onClick={onRunMaintenanceNow}
                 disabled={maintenanceStatus.running}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 disabled:opacity-50 rounded transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 disabled:opacity-50 rounded transition-colors whitespace-nowrap"
               >
                 <RefreshCw
                   className={`w-3 h-3 ${maintenanceStatus.running ? 'animate-spin' : ''}`}
@@ -312,7 +312,7 @@ export function SelfHealPanel({
               <button
                 type="button"
                 onClick={onToggleAutoMaintain}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50 rounded transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-slate-700 dark:text-slate-300 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded transition-colors whitespace-nowrap"
               >
                 {maintenanceStatus.enabled ? (
                   <>
@@ -334,25 +334,25 @@ export function SelfHealPanel({
       {error && (
         <div
           role="alert"
-          className="p-3 text-xs text-red-800 bg-red-50 border border-red-200 rounded-md"
+          className="p-3 text-xs text-red-800 dark:text-red-300 bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/70 rounded-md"
         >
           {error}
         </div>
       )}
 
       {loading || !report ? (
-        <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-600">
-          <Loader2 className="w-4 h-4 animate-spin text-blue-700" />
+        <div className="py-6 flex items-center justify-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+          <Loader2 className="w-4 h-4 animate-spin text-blue-700 dark:text-blue-400" />
           Running live self-detection &amp; dependency integrity audit...
         </div>
       ) : (
         <div className="space-y-4">
           {/* Metrics Row (unboxed quiet metadata with tabular numerals) */}
-          <div className="flex flex-wrap items-center justify-between gap-4 py-2.5 px-3.5 rounded-md bg-slate-50 border border-slate-200 text-xs">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700">
+          <div className="flex flex-wrap items-center justify-between gap-4 py-2.5 px-3.5 rounded-md bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 text-xs">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-slate-700 dark:text-slate-300">
               <span>
                 Workbench Health:{' '}
-                <strong className="font-mono tabular-nums text-slate-900">
+                <strong className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
                   {report.healthScore}%
                 </strong>
               </span>
@@ -361,7 +361,7 @@ export function SelfHealPanel({
               </span>
               <span>
                 Verified / Fixed:{' '}
-                <strong className="font-mono tabular-nums text-emerald-700">
+                <strong className="font-mono tabular-nums text-emerald-700 dark:text-emerald-400">
                   {report.fixedCount}
                 </strong>
               </span>
@@ -370,10 +370,10 @@ export function SelfHealPanel({
               </span>
               <span>
                 Dependencies:{' '}
-                <strong className="font-mono tabular-nums text-slate-900">
+                <strong className="font-mono tabular-nums text-slate-900 dark:text-slate-100">
                   {report.dependenciesHealthy}/{report.dependenciesTotal}
                 </strong>{' '}
-                <span className="text-slate-500">({report.packageManager})</span>
+                <span className="text-slate-500 dark:text-slate-400">({report.packageManager})</span>
               </span>
             </div>
 
@@ -381,14 +381,14 @@ export function SelfHealPanel({
               <button
                 type="button"
                 onClick={() => setShowDepList((prev) => !prev)}
-                className="text-xs font-medium text-slate-700 hover:text-slate-900 underline underline-offset-2"
+                className="text-xs font-medium text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-slate-100 underline underline-offset-2"
               >
                 {showDepList ? 'Hide Package Matrix' : 'Inspect Packages'}
               </button>
               <button
                 type="button"
                 onClick={() => setShowUpdaterScript((prev) => !prev)}
-                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800"
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 dark:text-blue-400 hover:text-blue-800 dark:hover:text-blue-300"
               >
                 <FileCode2 className="w-3.5 h-3.5" />
                 {showUpdaterScript ? 'Hide Auto-Updater' : 'Host Auto-Updater Script'}
@@ -397,45 +397,45 @@ export function SelfHealPanel({
           </div>
 
           {/* Detected & Fixed Issues Table */}
-          <div className="overflow-x-auto border border-slate-200 rounded-md">
+          <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-md">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-400">
                   <th className="py-2.5 px-4">Diagnostic Check</th>
                   <th className="py-2.5 px-4">State</th>
                   <th className="py-2.5 px-4">Observation &amp; Remediation</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200 text-xs">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
                 {report.issues.map((issue) => (
-                  <tr key={issue.id} className="hover:bg-slate-50/60">
+                  <tr key={issue.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-800/60">
                     <td className="py-2.5 px-4 align-top">
-                      <div className="font-medium text-slate-900">{issue.title}</div>
-                      <div className="text-[11px] text-slate-500 capitalize">
+                      <div className="font-medium text-slate-900 dark:text-slate-100">{issue.title}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 capitalize">
                         {issue.category.replace('_', ' ')}
                       </div>
                     </td>
                     <td className="py-2.5 px-4 align-top whitespace-nowrap">
                       {issue.status === 'fixed' ? (
-                        <span className="inline-flex items-center gap-1 font-medium text-emerald-700">
+                        <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
                           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                           Verified / Fixed
                         </span>
                       ) : issue.status === 'manual_required' ? (
-                        <span className="inline-flex items-center gap-1 font-medium text-amber-700">
+                        <span className="inline-flex items-center gap-1 font-medium text-amber-700 dark:text-amber-400">
                           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                           Host Setup
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 font-medium text-red-700">
+                        <span className="inline-flex items-center gap-1 font-medium text-red-700 dark:text-red-400">
                           <XCircle className="w-3.5 h-3.5 shrink-0" />
                           Needs Fix
                         </span>
                       )}
                     </td>
                     <td className="py-2.5 px-4 align-top space-y-0.5">
-                      <div className="text-slate-700">{issue.detectedSymptom}</div>
-                      <div className="text-[11px] text-slate-500">{issue.remediationNote}</div>
+                      <div className="text-slate-700 dark:text-slate-300">{issue.detectedSymptom}</div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400">{issue.remediationNote}</div>
                     </td>
                   </tr>
                 ))}
@@ -444,9 +444,9 @@ export function SelfHealPanel({
           </div>
 
           {showDepList && (
-            <div className="overflow-x-auto border border-slate-200 rounded-md max-h-[260px]">
+            <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-md max-h-[260px]">
               <table className="w-full text-left border-collapse">
-                <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600">
+                <thead className="sticky top-0 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
                   <tr>
                     <th className="py-2 px-3">Package</th>
                     <th className="py-2 px-3">Declared</th>
@@ -454,19 +454,19 @@ export function SelfHealPanel({
                     <th className="py-2 px-3">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200 text-xs font-mono">
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800 text-xs font-mono">
                   {report.dependencies.map((dep) => (
                     <tr key={`${dep.section}_${dep.name}`}>
-                      <td className="py-1.5 px-3 text-slate-900">{dep.name}</td>
-                      <td className="py-1.5 px-3 text-slate-600">{dep.declaredRange}</td>
-                      <td className="py-1.5 px-3 text-slate-700">
+                      <td className="py-1.5 px-3 text-slate-900 dark:text-slate-100">{dep.name}</td>
+                      <td className="py-1.5 px-3 text-slate-600 dark:text-slate-400">{dep.declaredRange}</td>
+                      <td className="py-1.5 px-3 text-slate-700 dark:text-slate-300">
                         {dep.installedVersion || 'missing'}
                       </td>
                       <td className="py-1.5 px-3 font-sans">
                         {dep.status === 'installed' ? (
-                          <span className="text-emerald-700 font-medium">Installed</span>
+                          <span className="text-emerald-700 dark:text-emerald-400 font-medium">Installed</span>
                         ) : (
-                          <span className="text-red-700 font-medium">Missing</span>
+                          <span className="text-red-700 dark:text-red-400 font-medium">Missing</span>
                         )}
                       </td>
                     </tr>
