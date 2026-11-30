@@ -1,0 +1,581 @@
+{
+  "schema": "rea.pinned_upstream_corpus_snapshot.v1",
+  "repository": "morluto/rea",
+  "tag": "rea-agents-6.10.1",
+  "commitSha": "8bb01b514ac766c0c3ecc8f362bd38186eaec9c2",
+  "treeSha": "cbd9a4929a80005042c88902d04c4f72da2d3ec9",
+  "license": "MIT",
+  "capturedAt": "2026-11-29T16:30:00.000Z",
+  "fileCount": 142,
+  "totalBytes": 3869628,
+  "files": {
+    ".agents/skills/reverse-engineer-anything/references/evidence-workflows.md": {
+      "sha256": "ea6eaf1d11bb6d663503017aabc18e4c82b9f1f0277c35fc41ca63dda26ae602",
+      "byteLength": 12418
+    },
+    ".agents/skills/reverse-engineer-anything/references/javascript-applications.md": {
+      "sha256": "2e264fbbb39030affa692553e603f6a28bee0cc822456ebfded836936615fb0c",
+      "byteLength": 16246
+    },
+    ".agents/skills/reverse-engineer-anything/references/connection-and-recovery.md": {
+      "sha256": "b5654bf13171b6fbe0dadaeccb48764de504ea560b3c8d55cf6831838c0fa776",
+      "byteLength": 19728
+    },
+    "README.md": {
+      "sha256": "b53569cf1aee7b5d8e80ee7650356b97101428e8844a19cf4e1e3524ece1ba95",
+      "byteLength": 33921
+    },
+    "docs/design/limits-and-recovery.md": {
+      "sha256": "f73339b6765374490d8cd4e5b99e7b917210cfc89b04e7b5170670b90e1805ec",
+      "byteLength": 41141
+    },
+    "docs/capability-composition.md": {
+      "sha256": "f6dcec4e0b0acbfd6d8598400b4bd795e4c05ca9110f77785eb43320dc9aa8ff",
+      "byteLength": 6295
+    },
+    ".agents/skills/reverse-engineer-anything/references/native-and-artifacts.md": {
+      "sha256": "e68e645a6ce67f5d3379655d4afb2a283058929e0df3855e1a9a0f9948241890",
+      "byteLength": 67757
+    },
+    "docs/getting-started/mcp-prompts.md": {
+      "sha256": "8f22dcb61f0480c6517d9c50a97b9bf67b12ce3fbc046e962aeddc2a0415fe0b",
+      "byteLength": 11750
+    },
+    "docs/desktop-applications.md": {
+      "sha256": "19d30710cef3b5ecea782c0fbd10ee95f1690bb5d37374ad0d4696a11a4ca534",
+      "byteLength": 11016
+    },
+    "docs/getting-started/client-configuration.md": {
+      "sha256": "6dcb74500785f157c0cf03bc9bb18440620e33d473fbf02d35571784fff4a11b",
+      "byteLength": 73047
+    },
+    "docs/getting-started/cli.md": {
+      "sha256": "fc0260e0b0c6d4170663cfebe6b4e005d32fcb2af00df3cd53cd4f9a5a43eeb3",
+      "byteLength": 95848
+    },
+    "docs/desktop-application-state.md": {
+      "sha256": "e32da9470d2645475e77dac11e6c7be77efb481082e02242ba328cc4048e6c17",
+      "byteLength": 20918
+    },
+    "docs/desktop-application-capture.md": {
+      "sha256": "7fbfc9770b067deaf9de9064456ff28d0e111e3aa6012d3ab4008f3ee8ecc0b1",
+      "byteLength": 34909
+    },
+    "docs/getting-started/installation.md": {
+      "sha256": "121f4d365c24e0813c6c1f2560f8bb1bcc88b7f10c6dded3cfd091504629c241",
+      "byteLength": 136777
+    },
+    "CHANGELOG.md": {
+      "sha256": "32b54cbb4d0ee45346895835e1fb64e80d83177bbbe78246cde3584b771f0e1b",
+      "byteLength": 545916
+    },
+    "docs/desktop-build-computer.md": {
+      "sha256": "fb891ed79b8d58b69196c4bbc5b70a55249740747703da746af99fdba62cef5c",
+      "byteLength": 22008
+    },
+    "docs/agent-environments-quickstart.md": {
+      "sha256": "ff733b55ae08849940332f6d0c656bd0a19d774bdf191f3e4c0acb3b2cbefaa7",
+      "byteLength": 10708
+    },
+    "docs/design/rea-limit-inventory.md": {
+      "sha256": "3d11cb75862bf0d6e0dc0bce99f6feba5392383cb60fe1f06197879cf44f91b8",
+      "byteLength": 34021
+    },
+    "docs/guides/native/native-investigation.md": {
+      "sha256": "848e3eb923b3c82939329a2daba68ea65b0e04973149ef4bdf25c23f5eff6918",
+      "byteLength": 118659
+    },
+    "docs/agent-environments.md": {
+      "sha256": "530bcedb73ae820c1430dd5025308420aa155c9b3f0c9942a5b7b11cd866f285",
+      "byteLength": 87410
+    },
+    "SECURITY.md": {
+      "sha256": "a38bdf52f18e7b62ee44ba0a834ce72f7aff0c78eee824bfbd8955b4715b8f7b",
+      "byteLength": 8027
+    },
+    ".agents/skills/reverse-engineer-anything/references/android-applications.md": {
+      "sha256": "4fe894d463daaf9175192633186160fc50fb6718b5cc8186bf853377a9f72e7f",
+      "byteLength": 4092
+    },
+    ".agents/skills/reverse-engineer-anything/references/runtime-observation.md": {
+      "sha256": "ff7ecd3d76c264e641804e025f6ec35d1cfe8b8aba006b226061ed71842a3c12",
+      "byteLength": 13171
+    },
+    ".agents/skills/reverse-engineer-anything/SKILL.md": {
+      "sha256": "c195e4407bf58811f8326f4bc96f1ea2cbd5c54a133b1d2e5cc52e17c25513db",
+      "byteLength": 48146
+    },
+    ".agents/skills/reverse-engineer-anything/references/desktop-build.md": {
+      "sha256": "7e0b1ab7ff7372d39681bc88e924b4afbabd95091d13aba72928f55668a82b17",
+      "byteLength": 51806
+    },
+    "docs/guides/native/native-initializers.md": {
+      "sha256": "680051b7323320030cc827ee77d750eb33fdc3789ec74c9c9177d85d506293fb",
+      "byteLength": 15594
+    },
+    ".agents/skills/reverse-engineer-anything/references/environments.md": {
+      "sha256": "1be68bc9b15e5ace9b731a64125b64eb457ab0276c7961a41b6fa1240d179007",
+      "byteLength": 22010
+    },
+    "docs/development/roadmap.md": {
+      "sha256": "e8a3ee27f7d959ff2fc97e5d06e6a340749eba8b78b48f8fc89453d3afcfc63c",
+      "byteLength": 1815
+    },
+    "docs/guides/native/kernel-build-config.md": {
+      "sha256": "3c6af2b03f77d4210facbb517f7a3b8b0afe2563debebf45af6a7516d86dbd77",
+      "byteLength": 9421
+    },
+    "DISCLAIMER.md": {
+      "sha256": "200fed9113e41239ac91d7161db71b00669b9989307ae0e1dce404ccb73265f6",
+      "byteLength": 7105
+    },
+    "docs/guides/native/recorded-crashes.md": {
+      "sha256": "300937493b0bbeaf279d160cb71f10837d286d8f38797aec1412e209c18990fd",
+      "byteLength": 10375
+    },
+    "docs/guides/native/ntfs-metadata.md": {
+      "sha256": "a4cb62b1439e421c65473975a8f23e92d5e42a2198198cf6c0a70ecb71474fae",
+      "byteLength": 6063
+    },
+    "docs/elf-notes.md": {
+      "sha256": "720aa5b66093d09861f46c78985ceae1ccde5090acef680c71a9c2544f7e4021",
+      "byteLength": 7532
+    },
+    "docs/kernel-modules.md": {
+      "sha256": "3484a3c90d62362b5603ddaf063350d4e70b93f2efbc784c9f742ebd00d938d4",
+      "byteLength": 10701
+    },
+    "docs/desktop-application-tasks.md": {
+      "sha256": "278b4bbe4286f938173e0c9b178150b637156941d10828a02e5db87f7966c8bc",
+      "byteLength": 62139
+    },
+    "docs/desktop-build-witness.md": {
+      "sha256": "8f6255151b5fb3df56b7dcf1ba24a16ecfeed140f61ec915a82f317ecc131860",
+      "byteLength": 25312
+    },
+    "docs/desktop-application-export.md": {
+      "sha256": "47a3e61a76fa474fc699d7041a9aee72ae2c7775b2f7d7d36238ea661067064e",
+      "byteLength": 40621
+    },
+    "docs/guides/native/go-binaries.md": {
+      "sha256": "8192369641c6c23a28647d4a25fbd927cc4816e1f49f6c19241151a8d08a0b53",
+      "byteLength": 16362
+    },
+    "docs/native-function-matching.md": {
+      "sha256": "22d8901438446858a49be46b4aae40fd76aacf2480c663bb4491ea0c62a352fa",
+      "byteLength": 10990
+    },
+    "docs/gpu-code-objects.md": {
+      "sha256": "69569e40a6797d812b005257b83b5afc6d2c7163905aaeaf690c1f6bbebfa06a",
+      "byteLength": 13001
+    },
+    "docs/guides/javascript/javascript-application-graph.md": {
+      "sha256": "69d2e115bf55ee33229729af1c8c5b9284f65a66c7ee5c3609d807b1bbeb70be",
+      "byteLength": 13149
+    },
+    "docs/guides/native/binary-diagnostics.md": {
+      "sha256": "bc04e418dfc9fafd118503cb60cf962ea35241f2e32ae6407e605e6e050a092c",
+      "byteLength": 30995
+    },
+    "docs/guides/native/elf-unwind-ranges.md": {
+      "sha256": "cd8c4700fa302b97ab42617f68bf53f9babaaade08bc41d8d6f0079f846c01f7",
+      "byteLength": 10913
+    },
+    "docs/guides/javascript/javascript-recovery.md": {
+      "sha256": "81f83e2307a0eb5664ecb519dc5405cd1bfd327f32ac519e5d4efcee3a6c2448",
+      "byteLength": 7888
+    },
+    "docs/guides/native/dwarf-units.md": {
+      "sha256": "c3d10f9f4d9d13595d0eeaf19fd04b17b78723a4c24f70b1d4fe053cebc04a94",
+      "byteLength": 3986
+    },
+    "docs/guides/javascript/javascript-artifact-reconstruction.md": {
+      "sha256": "c50b3c76beaf28c527ec9177fad412d0a727071723a6506b4561c5dd9e379bab",
+      "byteLength": 77177
+    },
+    "docs/guides/javascript/javascript-runtime-observation.md": {
+      "sha256": "165a573cb20583f216442624459afcc4ab7eba0bc8e3df51832415a5882892fe",
+      "byteLength": 11514
+    },
+    "docs/guides/javascript/v8-code-cache.md": {
+      "sha256": "22bd95a5e37c30a2bcadf741a9da7f97f92c9ba57d7086158f6e77304cc3307d",
+      "byteLength": 6914
+    },
+    "docs/guides/javascript/javascript-application-workflows.md": {
+      "sha256": "eade5fbef378d2b551c2e7060c34604995772ca3cc625754c5cdff4928205227",
+      "byteLength": 44497
+    },
+    "docs/binary-hardening.md": {
+      "sha256": "37305f8ba14cb056de27cde6d93ad1468133de16bf486549cc620435f594f4d0",
+      "byteLength": 3849
+    },
+    "docs/guides/native/windows-shortcut.md": {
+      "sha256": "8a645836935fb63270263957fdcac814f8ca63a80e1d1cdc9f967e6314a08352",
+      "byteLength": 7704
+    },
+    "docs/guides/native/elf-debug-link.md": {
+      "sha256": "0cd4518195e174a7a82d78e65e509620ffdc2dfb264507e6f33338223b37fe7a",
+      "byteLength": 6030
+    },
+    "docs/bun-standalone.md": {
+      "sha256": "61476a2165eaf6200176ad542dd548f1745ac91ff9497ba179eb30c1722a1371",
+      "byteLength": 6795
+    },
+    "docs/elf-dependencies.md": {
+      "sha256": "b5b2ea5209557e08e99efdd00f763ec3c37660a8b9bba16aaad59e3fcb3a848f",
+      "byteLength": 6988
+    },
+    "docs/deno-standalone.md": {
+      "sha256": "29951d62e91e7efc65ec90aa7b8b016ac4c532a2eaa5b94057b070962794043f",
+      "byteLength": 9271
+    },
+    "docs/pe-certificates.md": {
+      "sha256": "40324c69e293135dc2bab13c3ab3169727bc9e7ed08e39438fda3e328b8d50ab",
+      "byteLength": 6298
+    },
+    "docs/pe-imports.md": {
+      "sha256": "330ead1a88993f996574a33fd84d694657bd537836def0a20e065fa193dff186",
+      "byteLength": 4684
+    },
+    "docs/guides/web/web-runtime.md": {
+      "sha256": "8991fc015e7841540558b3f35c286c1e46bb2377d06b5b5eb92291234a560568",
+      "byteLength": 11462
+    },
+    "docs/guides/web/browser-observation.md": {
+      "sha256": "7cd06d8ad6bbf5ffc3ad8b0773cfddf8e16dbdc51d41dbc18c526691152ab417",
+      "byteLength": 58087
+    },
+    "docs/guides/web/browser-scenario-contract.md": {
+      "sha256": "745fa5bf17618cdfa71199aa6487cf8b4be501db6e17ea7c48d7747b6ea16a3d",
+      "byteLength": 50766
+    },
+    "docs/guides/web/web-source-location.md": {
+      "sha256": "4e06cc3c6195ccd7c51703026987a2c9cd088bf16896ea27db9f0885aad06a55",
+      "byteLength": 18162
+    },
+    "docs/guides/web/web-network-captures.md": {
+      "sha256": "cb40d8b3eea7d7869fe17646135ec09432b4a2d65f2eb01154fa7d60bdc988b1",
+      "byteLength": 97852
+    },
+    "docs/playwright-traces.md": {
+      "sha256": "94942a3ee7ffc29442d24aa858fb8e30e5bf75bb6eeff52e0b33455b5fee72fb",
+      "byteLength": 6840
+    },
+    "docs/pe-load-config.md": {
+      "sha256": "a4c700fcc6e562d55a80d1838209977c92f7ea3f80bef945095ac4594c7f0d12",
+      "byteLength": 3643
+    },
+    "docs/android-boot-image.md": {
+      "sha256": "ead062422e8d3fee7bb9b08e5e74bac5869f7a0a90a674833080198a2aaae0f3",
+      "byteLength": 5928
+    },
+    "docs/guides/apple/apple-application-analysis.md": {
+      "sha256": "bfc85327db0e9a3ead4eb71d3a34eb83126fe8f67ad9c0daff636a4b6432bba1",
+      "byteLength": 19826
+    },
+    "docs/rust-binaries.md": {
+      "sha256": "0b674a363a2b229f697b364573236664b06d724dbd62b0b3a880d2ba5ea89ea8",
+      "byteLength": 13725
+    },
+    "docs/apple-ips.md": {
+      "sha256": "88a89d2c382b070267f157d67cc4daf0656b2a5ea89680b95588644298a03dbb",
+      "byteLength": 11049
+    },
+    "docs/electron-fuses.md": {
+      "sha256": "968301f605a32fe6e81e67292ee6d31f21b0e1a4d55327029bbaa6faa19d83f2",
+      "byteLength": 4237
+    },
+    "docs/guides/javascript/electron-observation.md": {
+      "sha256": "58c47f739d8e0228bd3ba0b827426598bfed621827d94e771841e4427abc98b6",
+      "byteLength": 22224
+    },
+    "docs/node-sea.md": {
+      "sha256": "784d3f9d5f431922d8481c239182d4856286d3928eb276f44bd808e58f2461d8",
+      "byteLength": 10447
+    },
+    "docs/dotnet-bundles.md": {
+      "sha256": "f73a0e3e48c0fdaf8c597747309627e324e8ef6cd6ec1cb892abe803c214d8c9",
+      "byteLength": 7657
+    },
+    "docs/guides/javascript/javascript-runtime-reconciliation.md": {
+      "sha256": "a0803b3948c80737cf4c8315032c47641faf1b981c53e80eba63aab063dc2ec7",
+      "byteLength": 10613
+    },
+    "docs/guides/web/website-module-trace.md": {
+      "sha256": "953602626b5a0e0891b2b04c3546cb70cde61768f57dd44a0146120549b8bf4c",
+      "byteLength": 5335
+    },
+    "docs/il2cpp-metadata.md": {
+      "sha256": "46a09585c5d4413199dd4f1ec5cc91c0524fd9d7480abb09c05f8e3577592eac",
+      "byteLength": 42392
+    },
+    "docs/http3-capture-lab.md": {
+      "sha256": "0ccca254bfd9981ba236c23e828839cf2202843b3fefd89c3a71beda5b1370d2",
+      "byteLength": 10942
+    },
+    "docs/guides/firmware/android-ota-payload.md": {
+      "sha256": "53f3d019d945b3a3842cfe503423822cd593c08ee9d2be6208812475defd17ed",
+      "byteLength": 5474
+    },
+    "docs/guides/web/website-script-export.md": {
+      "sha256": "66b021a93951a569b99de91653c363a1a5d1ceb462a6e8668504096e1f529bb4",
+      "byteLength": 5587
+    },
+    "docs/guides/android/apktool-resource-analysis.md": {
+      "sha256": "0928a0dc53d5a14ec0cbb10331322176484f7270b90743ad051f911ad4956188",
+      "byteLength": 15309
+    },
+    "docs/javascript-route-inventory.md": {
+      "sha256": "01ac6afce64bb05073977e8cf0eeb1c218a202875034629ec6ff36c6399a3601",
+      "byteLength": 11434
+    },
+    "docs/guides/android/flutter-analysis.md": {
+      "sha256": "6795af0aadec90bc05c75501eceb227798d48a8a29facf0cffb0f85c0fb2d26b",
+      "byteLength": 15835
+    },
+    "docs/esp-flash-image.md": {
+      "sha256": "f65cfb130702122b777d10aa17afbfbba01a8ed547cbc6d1fa5b214d777d8d90",
+      "byteLength": 19565
+    },
+    "docs/guides/android/adb-device-analysis.md": {
+      "sha256": "d3a9309aa4edc64bbd4bd02c5c7f4ae618983ec399241266006856ed5b8e6224",
+      "byteLength": 24774
+    },
+    "docs/guides/android/android-analysis.md": {
+      "sha256": "dbbbde89addace5e50fd06418612fa3ec6d7f8fa6dd2e12b77e624ad5ee32bfd",
+      "byteLength": 47632
+    },
+    "docs/esp-image.md": {
+      "sha256": "c8b8b48e4642f16bc07112793094879d952cac6157864c779e23a29994709f78",
+      "byteLength": 20691
+    },
+    "docs/hex-records.md": {
+      "sha256": "754a2bc19c3d5469c2cf90bbd8f84d269d5b99dc528c8dc60877e12d5f63be16",
+      "byteLength": 9641
+    },
+    "docs/apk-signature.md": {
+      "sha256": "fd326eba6d9411d471cb900cec63803ddc197b7801349054322a9e8cbe46d4e2",
+      "byteLength": 19049
+    },
+    "docs/guides/managed/nuget-nupkg.md": {
+      "sha256": "b8d61e8a980527958ea177bd4a5100bbdfb7b5a5333e90ece518ca28156fbd42",
+      "byteLength": 5662
+    },
+    "docs/guides/managed/managed-code-analysis.md": {
+      "sha256": "1cde20d438a07bc28820e14221c10a430bc89884b4eb9882cd2e671a946bc354",
+      "byteLength": 64077
+    },
+    "docs/guides/firmware/firmware-analysis.md": {
+      "sha256": "2496ff3f06682c86cfadac4e22b2a0bc308fc5f6baa5f17f39f16df95506bbdf",
+      "byteLength": 28303
+    },
+    "docs/maven-gradle-metadata.md": {
+      "sha256": "885263ae575103312d6bc4aa87186bed488b67aeeacb9079e1761ac4dff683d0",
+      "byteLength": 6960
+    },
+    "docs/devicetree.md": {
+      "sha256": "9c2a8193896828b9ff29f0e88154e29c3028fcd67530d82a5e27855a4cc5b568",
+      "byteLength": 6050
+    },
+    "docs/python-packaged-applications.md": {
+      "sha256": "bb3b18091d1a844b123ad9ebee11f6de5b7efb8ea130b9521e26408bb6919f4c",
+      "byteLength": 12221
+    },
+    "docs/erlang-beam.md": {
+      "sha256": "92f8673e1560ccd949693f6541a25028ec1d4918a76f9fb745b6c0ab1cac8ae0",
+      "byteLength": 7459
+    },
+    "docs/unityfs.md": {
+      "sha256": "8f524777b4d07576e6bc4bad82bbdf1d559959f8a3d53b18b0f71d5fd3c30556",
+      "byteLength": 5632
+    },
+    "docs/ines-containers.md": {
+      "sha256": "28f8291a4f61ce8eab7f7c3991df37e328aa970d1f34498575027ef80d74a539",
+      "byteLength": 6352
+    },
+    "docs/fit-images.md": {
+      "sha256": "dbf4f7c8d9ed4feea632e2ffd3c3cff2487f277bbaa0b1eabbbfb1deeb3bd286",
+      "byteLength": 15156
+    },
+    "docs/uf2-dfuse.md": {
+      "sha256": "6228469510594bf06052dfb33182bc4cfa43c2dc9bfecf3bdf3ca801719c9c4b",
+      "byteLength": 17725
+    },
+    "docs/uimage.md": {
+      "sha256": "b4cb6f2df738e2bc9008e1cfc60fcaef1ca53f68c19e6c712d0946a262b6ffc3",
+      "byteLength": 4456
+    },
+    "docs/wxapkg.md": {
+      "sha256": "8fb65c4e1cb700bb9069e5b7e07f479c00b00d3fc77c7fd66a55999731fa8c67",
+      "byteLength": 4510
+    },
+    "docs/guides/harmony/harmony-analysis.md": {
+      "sha256": "c2198e2cddf434e23089b1ea76b846401665c26805ac09ef81c253f0c0f69bde",
+      "byteLength": 6987
+    },
+    "docs/guides/native/cyclonedx-view.md": {
+      "sha256": "063c0a3227867da10eaac453a7b26a6d1b957aab8138ebeb5d7710fa5458bf3a",
+      "byteLength": 5544
+    },
+    "docs/api-contracts.md": {
+      "sha256": "ef188298d6b08b557ce1cc807a8a060954a1e34a0d2f1b5fcb9fc6e870d5685e",
+      "byteLength": 10773
+    },
+    "docs/guides/wasm/wasm-artifacts.md": {
+      "sha256": "548b02d105548feb1554dc945425aecd74bdd9c4c798bd5c7e50a603c9618ea3",
+      "byteLength": 17463
+    },
+    "docs/guides/evm/evm-bytecode.md": {
+      "sha256": "73697505f41fe45a9dccb5e7a936ed5a680a6aeb7a6082e190595de37ce5826f",
+      "byteLength": 10543
+    },
+    "docs/model-artifacts.md": {
+      "sha256": "d5d330eeaa0ff28eac8d0047ba965833e25a3a6a54b1b3f40ea5a893c33423d2",
+      "byteLength": 18734
+    },
+    "docs/guides/data/pcap-analysis.md": {
+      "sha256": "15bd4693461209ea2875fd214f21dfdb3922a73341726e39b82ebdb525ccd12c",
+      "byteLength": 9898
+    },
+    "docs/release-exposure.md": {
+      "sha256": "f46642e7656a1f34f0b8348646aa55f0e2eeaf0ade9dd57fee01828c46b91deb",
+      "byteLength": 13242
+    },
+    "docs/guides/runtime/frida-instrumentation.md": {
+      "sha256": "690802ff4862eb0b1afc4c7f9e96c5bf01c8b2272498848f73b75b85c9f2d50c",
+      "byteLength": 9025
+    },
+    "docs/godot-pck.md": {
+      "sha256": "d59e611fdea8a8da1bd83fe4480089fda24fbb2aff2d77d9d75ee2282ec3a2c4",
+      "byteLength": 10199
+    },
+    "docs/guides/runtime/process-capture.md": {
+      "sha256": "a08d19299333773ede71942f1b9a2a272c8c0ee9a87350a3d53dde8faabdc73b",
+      "byteLength": 47929
+    },
+    "docs/providers/ghidra-nativeaot.md": {
+      "sha256": "8dc46ea1d35e9bbd8fc174cb2144f8258b904fc289c7823b4ca15666cc68abf2",
+      "byteLength": 9667
+    },
+    "docs/python-pyc.md": {
+      "sha256": "49da89111aa3ab35bef3561cc610c7310a5d03d951ff6b2f877fe67cca66818e",
+      "byteLength": 11688
+    },
+    "docs/providers/raw-binary.md": {
+      "sha256": "f25e8204674b3a411c093e42a9b57fbe54ee759d24178bb35ac6a7c03251b7cf",
+      "byteLength": 8691
+    },
+    "docs/providers/ida-provider.md": {
+      "sha256": "4a658fbac508ea83ac96bdc59cbf4eb11e79bb73afc8a6bba4bc5c63578b03dd",
+      "byteLength": 31385
+    },
+    "docs/providers/jeb-analysis.md": {
+      "sha256": "307d4b13d21475e4b2eaa2841c1adc50d5769b8026c08b07dd07ce3d4e175b38",
+      "byteLength": 9088
+    },
+    "docs/ghidra-dol.md": {
+      "sha256": "8c0685612c8ee8d2639046e23caea3717fea9b94f4de9308a83c59138e05d19c",
+      "byteLength": 5653
+    },
+    "docs/reverse-engineering-tools.md": {
+      "sha256": "05742eb1b7b67f30e8e705bb4d2eaf0830b3036f927017e2ac21153ecd2d0e89",
+      "byteLength": 40759
+    },
+    "docs/reconstruction-coverage.md": {
+      "sha256": "ee9d7de244808999dc832dc7172d3e05a858afc8629536e2be75d81438481dd2",
+      "byteLength": 5738
+    },
+    "docs/development/documentation.md": {
+      "sha256": "a87cc11f856ecd7f7123ec5b831cfabe604c7a13733711f50133e44cc82c4509",
+      "byteLength": 5826
+    },
+    "docs/guides/data/packet-captures.md": {
+      "sha256": "68f1dd9f1e7366906b16ccba45ee564a16364c8860b31ea433614e33e15dfb2b",
+      "byteLength": 13521
+    },
+    "docs/guides/data/sqlite-databases.md": {
+      "sha256": "12559b38c6cd600d4274dcdd166a272af11296d49d7074f8795299c0d1112164",
+      "byteLength": 13844
+    },
+    "docs/providers/ghidra-dos.md": {
+      "sha256": "e88c462d27ebf64f5c2dab493cbe642d20e449ad85c4011d8c29dd5f8da87ea7",
+      "byteLength": 13191
+    },
+    "docs/development/testing.md": {
+      "sha256": "42b65d282b72bc1e7d832e86987739c05247e24c32a0cab9b467bc1046c32e91",
+      "byteLength": 109230
+    },
+    "docs/providers/ghidra-provider.md": {
+      "sha256": "078c06e90358ff8490b2d43d442c490a66fc88b22d4bf16163e3aba97171b9cc",
+      "byteLength": 38639
+    },
+    "docs/development/client-verification.md": {
+      "sha256": "bf909d48c1384c6d86a67520233d3c9631cb4f352bdf49f192852672586cc2e6",
+      "byteLength": 47541
+    },
+    "docs/development/reconstruction-readiness.md": {
+      "sha256": "c3ab17841a39acaff1658e7ce9df16b95413f6f8438fefa4beeca3a1f5c21d69",
+      "byteLength": 8660
+    },
+    "docs/providers/ghidra-mips.md": {
+      "sha256": "d5b0052a5361d366e681ca9467278ecac5fa3c13ca91a0550214a7795691a2cd",
+      "byteLength": 23458
+    },
+    "docs/development/releasing.md": {
+      "sha256": "9e5c66063d52c09856a222940e88a84ee87a6d7a3aa4dca391026fcf314bf2a3",
+      "byteLength": 26535
+    },
+    "docs/providers/ghidra-riscv.md": {
+      "sha256": "40bf5339e9db14364c78cbd25c5106f52daf8497e3e3b7aca477c2363b3ea680",
+      "byteLength": 25714
+    },
+    "docs/providers/ghidra-psp.md": {
+      "sha256": "19ca73a09b515e86e1818ffed550385568490525914e8244f52e7b8e3e42cbdb",
+      "byteLength": 6332
+    },
+    "docs/migrations/migration-6.2.md": {
+      "sha256": "a415395fcdc0eedae119346b1707f52f8574e9e61a0050388bb15d7a4b0a3d83",
+      "byteLength": 8568
+    },
+    "docs/guides/signals/signal-recordings.md": {
+      "sha256": "89d90532b9200ba307593c098f5d08cbd6821c321fb21ab7d84482fb001bed03",
+      "byteLength": 11928
+    },
+    "docs/ghidra-ppc.md": {
+      "sha256": "10498d4fbd4ef47c183f615d14bd831bf616de5c747dc657c3e4c2960de7793d",
+      "byteLength": 8320
+    },
+    "docs/testing-lanes.md": {
+      "sha256": "d255f627a88208eff6636278814888d4fd7a6f05f253f8172c33db193a97b714",
+      "byteLength": 91300
+    },
+    "docs/providers/windows-ghidra-p0.md": {
+      "sha256": "3a3f331959d5bfd8db7a75fd7f95c832af73484df4cce8691e9cc9ba6478beaf",
+      "byteLength": 17670
+    },
+    "docs/kuna-provider.md": {
+      "sha256": "777321a3e709911dbde61492fba9d6d07c45db5833775b970add6b7bb4fc2cb0",
+      "byteLength": 34855
+    },
+    "docs/reference/mcp-contracts.md": {
+      "sha256": "5a2c1b6e98bbf39e4ce1ec4f097d193bd7dc1bed322361dba333470f34819a1e",
+      "byteLength": 169324
+    },
+    "docs/reference/reconstruction-obligation-ledgers.md": {
+      "sha256": "4ff965796861b2bc0530889346cd7b6d01c6db2eabe8f3e43a4bb05fc36baa75",
+      "byteLength": 15213
+    },
+    "docs/mcp-catalog-evaluation.md": {
+      "sha256": "fa0d16987b7b9153a636bd3f822bee7ec704a433a673aa65833aec110305eb45",
+      "byteLength": 8695
+    },
+    "docs/development/tool-design.md": {
+      "sha256": "c7654b2b13439d3cde757b02145e9c9a54d1f917f9fd9d9b116c4de2c019eba7",
+      "byteLength": 48266
+    },
+    "docs/ci-analysis.md": {
+      "sha256": "09e6eb0a8e288955556c4ac9f6b59fca727fbbe4be938eca4e62563e3bd36386",
+      "byteLength": 5823
+    }
+  }
+}

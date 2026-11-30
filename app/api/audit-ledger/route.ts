@@ -12,22 +12,31 @@ import {
 } from '@/lib/audit-ledger';
 import { buildCorpusReconciliationManifest } from '@/lib/rea-corpus-reconciliation';
 import { generateHardenedElectronDesktopSpec } from '@/lib/exe-rollback-engine';
+import { SECURE_API_HEADERS } from '@/lib/local-auth-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+const PINNED_BASELINE_COMMIT_SHA = 'f66fb22f8ba2dcbde8fe06471cdedd8def37f546';
+let cachedGitCommitSha: string | null = null;
+
 function readGitCommitSha(workDir: string): string {
+  if (cachedGitCommitSha) {
+    return cachedGitCommitSha;
+  }
   try {
-    return execFileSync('git', ['rev-parse', 'HEAD'], {
+    const resolved = execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: workDir,
       encoding: 'utf8',
       timeout: 3000,
       stdio: ['ignore', 'pipe', 'ignore'],
       shell: false,
     }).trim();
+    cachedGitCommitSha = /^[0-9a-f]{7,64}$/i.test(resolved) ? resolved : PINNED_BASELINE_COMMIT_SHA;
   } catch {
-    return 'f66fb22f8ba2dcbde8fe06471cdedd8def37f546';
+    cachedGitCommitSha = PINNED_BASELINE_COMMIT_SHA;
   }
+  return cachedGitCommitSha;
 }
 
 export async function GET() {
@@ -50,10 +59,16 @@ export async function GET() {
     }
   }
 
+  const reportCommit =
+    typeof liveReport?.gitCommitSha === 'string' &&
+    /^[0-9a-f]{7,64}$/i.test(liveReport.gitCommitSha.trim())
+      ? liveReport.gitCommitSha.trim()
+      : null;
+
   const bundle: CanonicalAuditBundle = {
     schema: 'rea.canonical_audit_manifest.v2',
     generatedAt: new Date().toISOString(),
-    baselineCommitSha: liveReport?.gitCommitSha || readGitCommitSha(workDir),
+    baselineCommitSha: reportCommit || readGitCommitSha(workDir),
     trackA_liveHostReport: liveReport,
     trackA_isHistoricalSnapshot: isHistoricalSnapshot,
     trackB_engineeringLedger: MILESTONE_LEDGER_ENTRIES,
@@ -75,7 +90,7 @@ export async function GET() {
     },
     {
       status: 200,
-      headers: { 'X-Content-Type-Options': 'nosniff' },
+      headers: SECURE_API_HEADERS,
     }
   );
 }

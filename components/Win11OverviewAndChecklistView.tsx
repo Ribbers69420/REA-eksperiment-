@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -33,7 +33,7 @@ type SubTab = 'boundaries' | 'checklist';
 const DESKTOP_SHORTCUT_PS = `# Create a Windows 11 Desktop Shortcut to launch the workbench in a standalone Edge App window
 $WshShell = New-Object -ComObject WScript.Shell
 $Shortcut = $WshShell.CreateShortcut("$HOME\\Desktop\\REA Offline Workbench.lnk")
-$Shortcut.TargetPath = "$env:ProgramFiles (x86)\\Microsoft\\Edge\\Application\\msedge.exe"
+$Shortcut.TargetPath = "\${env:ProgramFiles(x86)}\\Microsoft\\Edge\\Application\\msedge.exe"
 $Shortcut.Arguments = '--app="http://localhost:3000"'
 # Or for an exported offline HTML file:
 # $Shortcut.Arguments = '--app="file:///C:/tools/rea/rea-offline-workbench.html"'
@@ -50,12 +50,21 @@ export function Win11OverviewAndChecklistView({
   checkedSteps: Record<string, boolean>;
   onToggleStep: (stepId: string) => void;
   onResetSteps: () => void;
-  onJumpToBuilder: (mode: 'powershell' | 'mcp') => void;
+  onJumpToBuilder: (mode: 'exe_winget' | 'powershell' | 'mcp') => void;
   onToast: (msg: string) => void;
 }) {
   const [activeTab, setActiveTab] = useState<SubTab>('boundaries');
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+    };
+  }, []);
 
   const totalSteps = OFFLINE_CHECKLIST_STEPS.length;
   const completedCount = OFFLINE_CHECKLIST_STEPS.filter((s) => Boolean(checkedSteps[s.id])).length;
@@ -66,8 +75,10 @@ export function Win11OverviewAndChecklistView({
       await navigator.clipboard.writeText(text);
       setCopiedId(id);
       onToast(`Copied ${label} to clipboard.`);
-      setTimeout(() => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => {
         setCopiedId((curr) => (curr === id ? null : curr));
+        copyTimerRef.current = null;
       }, 1800);
     } catch {
       onToast('Could not access clipboard.');
@@ -80,19 +91,27 @@ export function Win11OverviewAndChecklistView({
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'rea-win11-offline-pakkeliste.md';
+    link.download = 'rea-win11-offline-checklist.md';
     document.body.appendChild(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
-    onToast('Downloaded rea-win11-offline-pakkeliste.md.');
+    onToast('Downloaded rea-win11-offline-checklist.md.');
   };
 
   const handleResetClick = () => {
     if (!confirmReset) {
       setConfirmReset(true);
-      setTimeout(() => setConfirmReset(false), 4000);
+      if (resetTimerRef.current) clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = setTimeout(() => {
+        setConfirmReset(false);
+        resetTimerRef.current = null;
+      }, 4000);
       return;
+    }
+    if (resetTimerRef.current) {
+      clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
     }
     onResetSteps();
     setConfirmReset(false);
@@ -152,20 +171,27 @@ export function Win11OverviewAndChecklistView({
             <div className="space-y-1.5 max-w-3xl">
               <div className="flex items-center gap-2 text-xs font-semibold text-blue-900 dark:text-blue-200">
                 <Terminal className="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0" />
-                <span>Local CLI &amp; Stdio MCP Architecture — Not a Standalone GUI .exe</span>
+                <span>Upstream REA CLI/MCP vs. Workbench Windows 11 .exe + WinGet Packager</span>
               </div>
               <p className="text-xs text-blue-900/90 dark:text-blue-200 leading-relaxed">
-                On Windows 11, REA runs locally as a Node.js or Bun CLI and stdio MCP server (
-                <span className="font-mono font-medium">scripts\rea.mjs</span>) invoked directly by your AI client (Claude Code, Claude Desktop, LM Studio, llama.cpp, Codex, Cursor, etc.). Avoid <span className="font-mono">npx</span> on air-gapped hosts—bind direct absolute paths instead.
+                Upstream <span className="font-mono font-medium">morluto/rea</span> runs locally as a Node.js or Bun CLI and stdio MCP server (<span className="font-mono">scripts\rea.mjs</span>) without an official installer—while this Workbench packages its standalone server with Electron + <span className="font-mono">electron-builder</span> into a signed Windows 11 <span className="font-mono">.exe</span> and provisions online prerequisites via Microsoft <span className="font-mono">winget</span>.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => onJumpToBuilder('powershell')}
+                onClick={() => onJumpToBuilder('exe_winget')}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap"
               >
-                Open PowerShell Builder
+                Open .exe &amp; WinGet Builder
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onJumpToBuilder('powershell')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md transition-colors whitespace-nowrap"
+              >
+                PowerShell Builder
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
               <button
@@ -173,7 +199,7 @@ export function Win11OverviewAndChecklistView({
                 onClick={() => onJumpToBuilder('mcp')}
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/70 rounded-md transition-colors whitespace-nowrap"
               >
-                Open MCP JSON Builder
+                MCP JSON Builder
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>

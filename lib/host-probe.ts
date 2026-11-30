@@ -49,13 +49,25 @@ export function sanitizePathInput(raw: unknown): string {
   return trimmed;
 }
 
-export function safeReadVersion(bin: string, args: string[]): string | null {
+export function safeReadVersion(
+  bin: string,
+  args: string[],
+  env?: Record<string, string | undefined>
+): string | null {
   try {
+    const effectiveEnv: NodeJS.ProcessEnv | undefined = env
+      ? {
+          NODE_ENV: process.env.NODE_ENV,
+          ...env,
+          PATH: env.PATH || '/nonexistent-isolated-env-path',
+        }
+      : undefined;
     const res = spawnSync(bin, args, {
       timeout: 2500,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
       shell: false,
+      ...(effectiveEnv ? { env: effectiveEnv } : {}),
     });
     if (res.error) return null;
     const combined = `${res.stdout || ''}\n${res.stderr || ''}`.trim();
@@ -63,6 +75,35 @@ export function safeReadVersion(bin: string, args: string[]): string | null {
   } catch {
     return null;
   }
+}
+
+const PKG_MGR_VERSION_CACHE_TTL_MS = 30_000;
+let cachedPkgMgrVersions: {
+  npmVersion: string | null;
+  bunVersion: string | null;
+  expiresAt: number;
+} | null = null;
+
+function readCachedPackageManagerVersions(): {
+  npmVersion: string | null;
+  bunVersion: string | null;
+} {
+  const now = Date.now();
+  if (cachedPkgMgrVersions && now < cachedPkgMgrVersions.expiresAt) {
+    return {
+      npmVersion: cachedPkgMgrVersions.npmVersion,
+      bunVersion: cachedPkgMgrVersions.bunVersion,
+    };
+  }
+  const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  const npmVersion = safeReadVersion(npmBin, ['--version']);
+  const bunVersion = safeReadVersion('bun', ['--version']);
+  cachedPkgMgrVersions = {
+    npmVersion,
+    bunVersion,
+    expiresAt: now + PKG_MGR_VERSION_CACHE_TTL_MS,
+  };
+  return { npmVersion, bunVersion };
 }
 
 export function detectLinuxDistroId(): string | undefined {
@@ -521,12 +562,16 @@ export function runJdkFunctionalSmokeTest(
   }
 }
 
-export function inspectJavaHome(rawJavaHome: string): {
+export function inspectJavaHome(
+  rawJavaHome: string,
+  envSrc?: Record<string, string | undefined>
+): {
   javaBinExists: boolean;
   javacBinExists: boolean;
   javaBinPath: string | null;
   javacBinPath: string | null;
   javaVersion: string | null;
+  detectedJavaHome: string;
 } {
   const isWin = process.platform === 'win32';
   const javaName = isWin ? 'java.exe' : 'java';
@@ -540,26 +585,37 @@ export function inspectJavaHome(rawJavaHome: string): {
     const javaBinExists = javaBin.startsWith(basePrefix) && fs.existsSync(javaBin);
     const javacBinExists = javacBin.startsWith(basePrefix) && fs.existsSync(javacBin);
     // Read actual version output from executable (never hardcode "25.0.1")
-    const observedJavacVer = javacBinExists ? safeReadVersion(javacBin, ['-version']) : null;
-    const observedJavaVer = javaBinExists ? safeReadVersion(javaBin, ['-version']) : null;
+    const observedJavacVer = javacBinExists ? safeReadVersion(javacBin, ['-version'], envSrc) : null;
+    const observedJavaVer = javaBinExists ? safeReadVersion(javaBin, ['-version'], envSrc) : null;
     return {
       javaBinExists,
       javacBinExists,
       javaBinPath: javaBinExists ? javaBin : null,
       javacBinPath: javacBinExists ? javacBin : null,
       javaVersion: observedJavacVer || observedJavaVer,
+      detectedJavaHome: rawJavaHome,
     };
   }
 
   // Fallback read-only check on system PATH using fixed binary names (no shell)
-  const pathJavaVer = safeReadVersion(javaName, ['-version']);
-  const pathJavacVer = safeReadVersion(javacName, ['-version']);
+  const pathJavaVer = safeReadVersion(javaName, ['-version'], envSrc);
+  const pathJavacVer = safeReadVersion(javacName, ['-version'], envSrc);
+  let detectedJavaHome = '';
+  if (pathJavaVer && pathJavacVer && process.platform === 'linux') {
+    for (const candidate of ['/usr/lib/jvm/default-java', '/usr/lib/jvm/java-17-openjdk-amd64']) {
+      if (fs.existsSync(path.join(candidate, 'bin', 'javac'))) {
+        detectedJavaHome = candidate;
+        break;
+      }
+    }
+  }
   return {
     javaBinExists: Boolean(pathJavaVer),
     javacBinExists: Boolean(pathJavacVer),
-    javaBinPath: pathJavaVer ? javaName : null,
-    javacBinPath: pathJavacVer ? javacName : null,
+    javaBinPath: pathJavaVer ? (detectedJavaHome ? path.join(detectedJavaHome, 'bin', javaName) : javaName) : null,
+    javacBinPath: pathJavacVer ? (detectedJavaHome ? path.join(detectedJavaHome, 'bin', javacName) : javacName) : null,
     javaVersion: pathJavacVer || pathJavaVer,
+    detectedJavaHome,
   };
 }
 
@@ -741,19 +797,22 @@ export async function verifyGeminiApiKeyLive(
 }> {
   const probeType = 'gemini_live_models_ping';
   const trimmed = (apiKey || '').trim();
-  if (!trimmed) {
+  if (!trimmed || trimmed === 'MY_GEMINI_API_KEY') {
     return {
       tested: false,
       passed: false,
       httpStatus: null,
       probeType,
-      observedOutput: 'GEMINI_API_KEY is unset.',
+      observedOutput:
+        trimmed === 'MY_GEMINI_API_KEY'
+          ? 'GEMINI_API_KEY is still set to the placeholder value.'
+          : 'GEMINI_API_KEY is unset.',
     };
   }
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 8000);
     const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', {
       method: 'GET',
       headers: {
@@ -762,7 +821,6 @@ export async function verifyGeminiApiKeyLive(
       },
       signal: controller.signal,
     });
-    clearTimeout(timer);
 
     if (res.ok) {
       const body = (await res.json().catch(() => ({}))) as { models?: { name?: string }[] };
@@ -791,6 +849,8 @@ export async function verifyGeminiApiKeyLive(
       probeType,
       observedOutput: `Gemini live probe failed: ${err instanceof Error ? err.message : 'network unreachable'}.`,
     };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -959,7 +1019,7 @@ export function collectHostProbe(
     sanitizePathInput(envSrc.HOPPER_PATH);
 
   const ghidraInfo = inspectGhidraDirectory(ghidraInstallDir);
-  const javaInfo = inspectJavaHome(javaHome);
+  const javaInfo = inspectJavaHome(javaHome, envSrc);
   const hopperInfo = inspectHopper(hopperPath);
 
   const procpsCandidates = ['/bin/ps', '/usr/bin/ps', '/run/current-system/sw/bin/ps'];
@@ -968,9 +1028,7 @@ export function collectHostProbe(
       ? procpsCandidates.find((p) => fs.existsSync(p)) || null
       : null;
 
-  const npmBin = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-  const npmVersion = safeReadVersion(npmBin, ['--version']);
-  const bunVersion = safeReadVersion('bun', ['--version']);
+  const { npmVersion, bunVersion } = readCachedPackageManagerVersions();
 
   const functionalChecks: FunctionalCheckEvidence = {};
 
@@ -1069,9 +1127,13 @@ export function collectHostProbe(
     readOnlyProbe: true,
     env: {
       // Security: expose ONLY boolean presence for API keys, never secret material
-      geminiApiKeyPresent: Boolean(envSrc.GEMINI_API_KEY && envSrc.GEMINI_API_KEY.trim().length > 0),
+      geminiApiKeyPresent: Boolean(
+        envSrc.GEMINI_API_KEY &&
+          envSrc.GEMINI_API_KEY.trim().length > 0 &&
+          envSrc.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY'
+      ),
       ghidraInstallDir,
-      javaHome,
+      javaHome: javaHome || javaInfo.detectedJavaHome,
       ghidraHeadlessMaxMem:
         overrides.ghidraHeadlessMaxMem ||
         persisted.ghidraHeadlessMaxMem ||

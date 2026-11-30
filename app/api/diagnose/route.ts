@@ -8,6 +8,11 @@ import {
   runGeminiWithRetry,
 } from '@/lib/gemini';
 import { buildOfflineDiagnosisMarkdown } from '@/lib/offline-re-advisor';
+import {
+  parseBoundedJsonBody,
+  SECURE_API_HEADERS,
+  verifyLocalMutationAuth,
+} from '@/lib/local-auth-guard';
 
 const SYSTEM_INSTRUCTION = `You are a Principal Reverse-Engineering Systems Engineer specializing in morluto/rea (Reverse Engineer Anything), Windows 11 offline air-gapped deployments (Ghidra 12.2+ P0, JDK 25+, NTFS/ReFS DACLs, Job Objects, local stdio MCP for llama.cpp/LM Studio), macOS/Linux Hopper & Ghidra setups, and MCP client troubleshooting.
 
@@ -18,29 +23,44 @@ When diagnosing a user's \`rea doctor --json\` output, installation error, or of
 Keep the output crisp, structured with clean Markdown headings, and completely factual.`;
 
 export async function POST(req: NextRequest) {
-  let diagnosticInput = '';
-  let hostOs = 'windows_11_x64';
-  let context = '';
+  const auth = verifyLocalMutationAuth(req);
+  if (!auth.authorized) {
+    return NextResponse.json(
+      { error: auth.reason || 'Unauthorized diagnostic request.' },
+      { status: 403, headers: SECURE_API_HEADERS }
+    );
+  }
+
+  const parsed = await parseBoundedJsonBody<{
+    diagnosticInput?: unknown;
+    hostOs?: unknown;
+    context?: unknown;
+  }>(req, { maxBytes: 64 * 1024, allowEmpty: false });
+
+  if (!parsed.ok) {
+    return NextResponse.json(
+      { error: parsed.error },
+      { status: parsed.status, headers: SECURE_API_HEADERS }
+    );
+  }
+
+  const body = parsed.data;
+  const diagnosticInput =
+    typeof body.diagnosticInput === 'string' ? body.diagnosticInput.trim() : '';
+  const hostOs =
+    typeof body.hostOs === 'string' && body.hostOs.trim()
+      ? body.hostOs.trim().slice(0, 64)
+      : 'windows_11_x64';
+  const context = typeof body.context === 'string' ? body.context.trim().slice(0, 2000) : '';
+
+  if (!diagnosticInput || diagnosticInput.length > 20000) {
+    return NextResponse.json(
+      { error: 'Please provide a diagnostic log or question (between 1 and 20,000 characters).' },
+      { status: 400, headers: SECURE_API_HEADERS }
+    );
+  }
 
   try {
-    const body = (await req.json().catch(() => ({}))) as {
-      diagnosticInput?: unknown;
-      hostOs?: unknown;
-      context?: unknown;
-    };
-
-    diagnosticInput =
-      typeof body.diagnosticInput === 'string' ? body.diagnosticInput.trim() : '';
-    hostOs = typeof body.hostOs === 'string' ? body.hostOs.trim().slice(0, 64) : 'windows_11_x64';
-    context = typeof body.context === 'string' ? body.context.trim().slice(0, 2000) : '';
-
-    if (!diagnosticInput || diagnosticInput.length > 20000) {
-      return NextResponse.json(
-        { error: 'Please provide a diagnostic log or question (between 1 and 20,000 characters).' },
-        { status: 400 }
-      );
-    }
-
     const ai = getGeminiClient();
     const prompt = [
       `Target Host Environment: ${hostOs}`,
@@ -77,49 +97,47 @@ export async function POST(req: NextRequest) {
     const analysis = response.text?.trim() || '';
     if (!analysis) {
       const offlineAnalysis = buildOfflineDiagnosisMarkdown({ diagnosticInput, hostOs, context });
-      return NextResponse.json({
-        analysis: offlineAnalysis,
-        model: 'rea-local-engine',
-        thinkingLevel: 'DETERMINISTIC',
-        fallback: true,
-        fallbackNotice:
-          'Cloud model returned an empty response — served via Local REA Offline Engine.',
-      });
+      return NextResponse.json(
+        {
+          analysis: offlineAnalysis,
+          model: 'rea-local-engine',
+          thinkingLevel: 'DETERMINISTIC',
+          fallback: true,
+          fallbackNotice:
+            'Cloud model returned an empty response — served via Local REA Offline Engine.',
+        },
+        { status: 200, headers: SECURE_API_HEADERS }
+      );
     }
 
-    return NextResponse.json({
-      analysis,
-      model,
-      thinkingLevel: model === PRIMARY_GEMINI_MODEL ? 'HIGH' : 'DEFAULT',
-      fallback: false,
-    });
+    return NextResponse.json(
+      {
+        analysis,
+        model,
+        thinkingLevel: model === PRIMARY_GEMINI_MODEL ? 'LOW' : 'DEFAULT',
+        fallback: false,
+      },
+      { status: 200, headers: SECURE_API_HEADERS }
+    );
   } catch (error) {
     const classified = classifyGeminiError(error);
-    if (diagnosticInput) {
-      const offlineAnalysis = buildOfflineDiagnosisMarkdown({ diagnosticInput, hostOs, context });
-      const reason =
-        classified.code === 'RESOURCE_EXHAUSTED'
-          ? 'Cloud Gemini quota reached (429)'
-          : classified.code === 'API_KEY_MISSING'
-          ? 'Offline mode (no cloud key configured)'
-          : `Cloud Gemini temporarily unavailable (${classified.status})`;
+    const offlineAnalysis = buildOfflineDiagnosisMarkdown({ diagnosticInput, hostOs, context });
+    const reason =
+      classified.code === 'RESOURCE_EXHAUSTED'
+        ? 'Cloud Gemini quota reached (429)'
+        : classified.code === 'API_KEY_MISSING'
+        ? 'Offline mode (no cloud key configured)'
+        : `Cloud Gemini temporarily unavailable (${classified.status})`;
 
-      return NextResponse.json({
+    return NextResponse.json(
+      {
         analysis: offlineAnalysis,
         model: 'rea-local-engine',
         thinkingLevel: 'DETERMINISTIC',
         fallback: true,
         fallbackNotice: `${reason} — served automatically via Local REA Offline Engine.`,
-      });
-    }
-
-    return NextResponse.json(
-      {
-        error: classified.message,
-        code: classified.code,
-        retryable: classified.retryable,
       },
-      { status: classified.status }
+      { status: 200, headers: SECURE_API_HEADERS }
     );
   }
 }

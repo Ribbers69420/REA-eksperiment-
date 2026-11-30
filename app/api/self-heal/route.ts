@@ -18,7 +18,11 @@ import {
   type RuntimeHygieneSnapshot,
   type SelfHealAction,
 } from '@/lib/self-heal-engine';
-import { verifyLocalMutationAuth } from '@/lib/local-auth-guard';
+import {
+  parseBoundedJsonBody,
+  SECURE_API_HEADERS,
+  verifyLocalMutationAuth,
+} from '@/lib/local-auth-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -295,51 +299,65 @@ export async function GET() {
       readinessReport: readiness,
       repairsApplied: repairs,
     },
-    { status: 200 }
+    { status: 200, headers: SECURE_API_HEADERS }
   );
 }
 
 export async function POST(req: NextRequest) {
   const auth = verifyLocalMutationAuth(req);
   if (!auth.authorized) {
-    return NextResponse.json({ error: auth.reason || 'Unauthorized local mutation.' }, { status: 403 });
+    return NextResponse.json(
+      { error: auth.reason || 'Unauthorized local mutation.' },
+      { status: 403, headers: SECURE_API_HEADERS }
+    );
   }
   try {
-    const body = await req.json().catch(() => ({}));
-    const rawAction = typeof body?.action === 'string' ? body.action.trim() : 'scan';
+    const parsed = await parseBoundedJsonBody(req, { maxBytes: 32 * 1024, allowEmpty: true });
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { error: parsed.error },
+        { status: parsed.status, headers: SECURE_API_HEADERS }
+      );
+    }
+    const body = parsed.data;
+    const rawAction = typeof body.action === 'string' ? body.action.trim() : 'scan';
     if (!ALLOWED_ACTIONS.has(rawAction as SelfHealAction)) {
-      return NextResponse.json({ error: 'Unsupported self-heal action requested.' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Unsupported self-heal action requested.' },
+        { status: 400, headers: SECURE_API_HEADERS }
+      );
     }
     const action = rawAction as SelfHealAction;
-    const envConfigInput: PersistedEnvConfigInput =
-      body?.envConfig && typeof body.envConfig === 'object' && !Array.isArray(body.envConfig)
-        ? {
-            targetOs: typeof body.envConfig.targetOs === 'string' ? body.envConfig.targetOs : undefined,
-            ghidraPath: typeof body.envConfig.ghidraPath === 'string' ? body.envConfig.ghidraPath : undefined,
-            javaHome: typeof body.envConfig.javaHome === 'string' ? body.envConfig.javaHome : undefined,
-            hopperPath: typeof body.envConfig.hopperPath === 'string' ? body.envConfig.hopperPath : undefined,
-            ghidraHeadlessMaxMem:
-              typeof body.envConfig.ghidraHeadlessMaxMem === 'string'
-                ? body.envConfig.ghidraHeadlessMaxMem
-                : undefined,
-            reaStartupTimeoutMs:
-              typeof body.envConfig.reaStartupTimeoutMs === 'string'
-                ? body.envConfig.reaStartupTimeoutMs
-                : undefined,
-            reaDecompileTimeoutSec:
-              typeof body.envConfig.reaDecompileTimeoutSec === 'string'
-                ? body.envConfig.reaDecompileTimeoutSec
-                : undefined,
-            reaAnalysisProvider:
-              typeof body.envConfig.reaAnalysisProvider === 'string'
-                ? body.envConfig.reaAnalysisProvider
-                : undefined,
-            reaLogLevel:
-              typeof body.envConfig.reaLogLevel === 'string'
-                ? body.envConfig.reaLogLevel
-                : undefined,
-          }
-        : {};
+    const rawEnvConfig =
+      body.envConfig && typeof body.envConfig === 'object' && !Array.isArray(body.envConfig)
+        ? (body.envConfig as Record<string, unknown>)
+        : null;
+    const envConfigInput: PersistedEnvConfigInput = rawEnvConfig
+      ? {
+          targetOs: typeof rawEnvConfig.targetOs === 'string' ? rawEnvConfig.targetOs : undefined,
+          ghidraPath: typeof rawEnvConfig.ghidraPath === 'string' ? rawEnvConfig.ghidraPath : undefined,
+          javaHome: typeof rawEnvConfig.javaHome === 'string' ? rawEnvConfig.javaHome : undefined,
+          hopperPath: typeof rawEnvConfig.hopperPath === 'string' ? rawEnvConfig.hopperPath : undefined,
+          ghidraHeadlessMaxMem:
+            typeof rawEnvConfig.ghidraHeadlessMaxMem === 'string'
+              ? rawEnvConfig.ghidraHeadlessMaxMem
+              : undefined,
+          reaStartupTimeoutMs:
+            typeof rawEnvConfig.reaStartupTimeoutMs === 'string'
+              ? rawEnvConfig.reaStartupTimeoutMs
+              : undefined,
+          reaDecompileTimeoutSec:
+            typeof rawEnvConfig.reaDecompileTimeoutSec === 'string'
+              ? rawEnvConfig.reaDecompileTimeoutSec
+              : undefined,
+          reaAnalysisProvider:
+            typeof rawEnvConfig.reaAnalysisProvider === 'string'
+              ? rawEnvConfig.reaAnalysisProvider
+              : undefined,
+          reaLogLevel:
+            typeof rawEnvConfig.reaLogLevel === 'string' ? rawEnvConfig.reaLogLevel : undefined,
+        }
+      : {};
 
     const shouldInstall = action === 'verify_and_install_deps' || action === 'auto_heal_all';
     const shouldHealEnv = action === 'auto_fix_config' || action === 'auto_heal_all';
@@ -374,12 +392,12 @@ export async function POST(req: NextRequest) {
         readinessReport: readiness,
         repairsApplied: allRepairs,
       },
-      { status: 200 }
+      { status: 200, headers: SECURE_API_HEADERS }
     );
   } catch {
     return NextResponse.json(
       { error: 'Unable to execute self-heal diagnostic workflow.' },
-      { status: 400 }
+      { status: 400, headers: SECURE_API_HEADERS }
     );
   }
 }

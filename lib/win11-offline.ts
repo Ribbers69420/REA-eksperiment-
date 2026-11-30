@@ -26,7 +26,15 @@ export interface Win11OfflineBundle {
 }
 
 function escapePs(val: string): string {
-  return val.replace(/"/g, '`"');
+  return String(val ?? '')
+    .replace(/[\0\r\n]/g, ' ')
+    .replace(/`/g, '``')
+    .replace(/\$/g, '`$')
+    .replace(/"/g, '`"');
+}
+
+function escapePsComment(val: string): string {
+  return String(val ?? '').replace(/[\0\r\n]/g, ' ').replace(/#>/g, '# >');
 }
 
 export function generateWin11OfflineBundle(opts: Win11OfflineOptions): Win11OfflineBundle {
@@ -43,7 +51,7 @@ export function generateWin11OfflineBundle(opts: Win11OfflineOptions): Win11Offl
   const bootstrapPs1 = `#Requires -Version 5.1
 <#
 .SYNOPSIS
-  ${opts.systemName || 'WinREA'} — Offline Windows 11 Standalone System Bootstrapper
+  ${escapePsComment(opts.systemName || 'WinREA')} — Offline Windows 11 Standalone System Bootstrapper
   Built on the Reverse Engineer Anything (REA) architecture for air-gapped local AI platforms.
 .DESCRIPTION
   Zero outbound network calls. Validates Windows 11 x64, fixed local NTFS/ReFS volume,
@@ -88,8 +96,8 @@ Write-Host "[OK] Volume $($driveLetter): is Fixed $($vol.FileSystem)" -Foregroun
 # 3. Verify Node.js Version Matrix (22.23.4+, 24.22.1+, 26.12.1+)
 if (-not (Test-Path $NodeExe)) { throw "Node executable not found at: $NodeExe" }
 $nodeVerRaw = (& $NodeExe -v).Trim().TrimStart('v')
-if ($nodeVerRaw -match '-') { throw "Prerelease Node.js ($nodeVerRaw) is unsupported." }
-$parts = $nodeVerRaw.Split('.') | ForEach-Object { [int]$_ }
+if ($nodeVerRaw -notmatch '^(\\d+)\\.(\\d+)\\.(\\d+)$') { throw "Unexpected or prerelease Node.js version string ($nodeVerRaw) is unsupported." }
+$parts = @([int]$Matches[1], [int]$Matches[2], [int]$Matches[3])
 $nodeOk = (($parts[0] -eq 22) -and ($parts[1] -gt 23 -or ($parts[1] -eq 23 -and $parts[2] -ge 4))) -or
           (($parts[0] -eq 24) -and ($parts[1] -gt 22 -or ($parts[1] -eq 22 -and $parts[2] -ge 1))) -or
           (($parts[0] -eq 26) -and ($parts[1] -gt 12 -or ($parts[1] -eq 12 -and $parts[2] -ge 1))) -or
@@ -191,9 +199,26 @@ const session = {
 
 function sha256File(filePath) {
   const hash = crypto.createHash('sha256');
-  const buf = fs.readFileSync(filePath);
-  hash.update(buf);
-  return { sha256: hash.digest('hex'), size: buf.length, header: buf.subarray(0, 512) };
+  const fd = fs.openSync(filePath, 'r');
+  const chunk = Buffer.allocUnsafe(65536);
+  let header = Buffer.alloc(0);
+  let totalSize = 0;
+  try {
+    while (true) {
+      const bytesRead = fs.readSync(fd, chunk, 0, chunk.length, null);
+      if (bytesRead <= 0) break;
+      const view = chunk.subarray(0, bytesRead);
+      hash.update(view);
+      if (header.length < 512) {
+        const take = Math.min(512 - header.length, bytesRead);
+        header = Buffer.concat([header, Buffer.from(chunk.subarray(0, take))]);
+      }
+      totalSize += bytesRead;
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+  return { sha256: hash.digest('hex'), size: totalSize, header };
 }
 
 function detectBinaryFormat(header, filePath) {
@@ -214,19 +239,37 @@ function detectBinaryFormat(header, filePath) {
 }
 
 function extractAsciiStrings(filePath, minLen = 6, maxResults = 150) {
-  const buf = fs.readFileSync(filePath);
+  const MAX_SCAN_BYTES = 4 * 1024 * 1024;
+  const MAX_STR_LEN = 1024;
+  const fd = fs.openSync(filePath, 'r');
+  const chunk = Buffer.allocUnsafe(65536);
   const found = [];
-  let current = '';
-  for (let i = 0; i < buf.length && found.length < maxResults; i++) {
-    const b = buf[i];
-    if (b >= 32 && b <= 126) {
-      current += String.fromCharCode(b);
-    } else {
-      if (current.length >= minLen) found.push(current);
-      current = '';
+  let bytesScanned = 0;
+  let currentBytes = [];
+  try {
+    while (bytesScanned < MAX_SCAN_BYTES && found.length < maxResults) {
+      const toRead = Math.min(chunk.length, MAX_SCAN_BYTES - bytesScanned);
+      const bytesRead = fs.readSync(fd, chunk, 0, toRead, null);
+      if (bytesRead <= 0) break;
+      bytesScanned += bytesRead;
+      for (let i = 0; i < bytesRead && found.length < maxResults; i++) {
+        const b = chunk[i];
+        if (b >= 32 && b <= 126) {
+          if (currentBytes.length < MAX_STR_LEN) currentBytes.push(b);
+        } else if (currentBytes.length > 0) {
+          if (currentBytes.length >= minLen) {
+            found.push(Buffer.from(currentBytes).toString('ascii'));
+          }
+          currentBytes = [];
+        }
+      }
     }
+  } finally {
+    fs.closeSync(fd);
   }
-  if (current.length >= minLen && found.length < maxResults) found.push(current);
+  if (currentBytes.length >= minLen && found.length < maxResults) {
+    found.push(Buffer.from(currentBytes).toString('ascii'));
+  }
   return found;
 }
 

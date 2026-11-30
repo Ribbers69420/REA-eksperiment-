@@ -114,3 +114,22 @@ test('generateNpx5259Recovery sanitizes cache keys and generates targeted rm com
   assert.match(cmd, /npm\.cmd cache npx rm abc123_defrm-rf/);
   assert.doesNotMatch(cmd, /;/);
 });
+
+test('psQuote escapes PowerShell subexpressions and rejects unsafe clientTarget strings', () => {
+  const malicious = generateWin11PowerShell({
+    ...DEFAULT_WIN11_BUILDER_STATE,
+    ghidraDir: 'C:\\tools\\$(Calc.exe)`n"; Start-Process calc',
+    clientTarget: 'claude_code; rm -rf /',
+  });
+  assert.match(malicious.script, /`\$\(Calc\.exe\)``n`"/);
+  assert.doesNotMatch(malicious.script, /--client claude_code;/);
+  assert.match(malicious.script, /--client claude_coderm-rf/);
+
+  const validation = validateWin11Builder({
+    ...DEFAULT_WIN11_BUILDER_STATE,
+    clientTarget: 'claude_code; bad',
+  });
+  assert.equal(validation.invalidFields.clientTarget, true);
+  assert.ok(validation.errors.some((e) => e.includes('--client')));
+});
+

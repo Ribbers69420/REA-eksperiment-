@@ -21,17 +21,40 @@ export interface GeneratedInstallerSuite {
   verificationChecklist: string[];
 }
 
+function escapeShDouble(val: string): string {
+  return val
+    .replace(/[\0\r\n]/g, '')
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\$/g, '\\$')
+    .replace(/`/g, '\\`');
+}
+
+function escapePsDouble(val: string): string {
+  return val
+    .replace(/[\0\r\n]/g, '')
+    .replace(/`/g, '``')
+    .replace(/\$/g, '`$')
+    .replace(/"/g, '`"');
+}
+
 export function generateCrossPlatformInstallers(
   opts: CrossPlatformInstallerOptions
 ): GeneratedInstallerSuite {
-  const version = opts.versionPin.trim() || REA_LATEST_PIN;
+  const rawVersion = opts.versionPin.trim() || REA_LATEST_PIN;
+  const version = /^(latest|\d+\.\d+\.\d+(-[A-Za-z0-9.]+)?)$/.test(rawVersion)
+    ? rawVersion
+    : REA_LATEST_PIN;
   const pkgSpec = version === 'latest' ? 'rea-agents@latest' : `rea-agents@${version}`;
-  const clientFlags = opts.clients.map((c) => `--client ${c}`);
+  const safeClients = opts.clients
+    .map((c) => c.trim())
+    .filter((c) => /^[a-z0-9_-]+$/i.test(c));
+  const clientFlags = safeClients.map((c) => `--client ${c}`);
   if (opts.allDetected) clientFlags.push('--all-detected');
   if (!opts.includeSkill) clientFlags.push('--skill=false');
   const setupBaseArgs = [...clientFlags];
-  const ghidraDir = opts.ghidraInstallDir.trim();
-  const javaHome = opts.javaHome.trim();
+  const ghidraDir = opts.ghidraInstallDir.replace(/[\0\r\n]/g, '').trim();
+  const javaHome = opts.javaHome.replace(/[\0\r\n]/g, '').trim();
 
   const nodeScriptMjs = `#!/usr/bin/env node
 /**
@@ -52,7 +75,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 
 const PKG_SPEC = ${JSON.stringify(pkgSpec)};
 const PREFER_GLOBAL = ${JSON.stringify(opts.preferGlobalNpm)};
-const REQUESTED_CLIENTS = ${JSON.stringify(opts.clients)};
+const REQUESTED_CLIENTS = ${JSON.stringify(safeClients)};
 const ALL_DETECTED = ${JSON.stringify(opts.allDetected)};
 const INCLUDE_SKILL = ${JSON.stringify(opts.includeSkill)};
 const INSTALL_HOPPER = ${JSON.stringify(opts.installHopper)};
@@ -238,13 +261,13 @@ main().catch((err) => {
 # Cross-Platform POSIX Installer for morluto/rea (macOS arm64/x64 & Linux x86_64/arm64)
 set -euo pipefail
 
-PKG_SPEC="${pkgSpec}"
+PKG_SPEC="${escapeShDouble(pkgSpec)}"
 PREFER_GLOBAL="${opts.preferGlobalNpm ? 'true' : 'false'}"
 INSTALL_HOPPER="${opts.installHopper ? 'true' : 'false'}"
 DRY_RUN_ONLY="false"
 AUTO_YES="${opts.nonInteractiveYes ? 'true' : 'false'}"
-${ghidraDir ? `export GHIDRA_INSTALL_DIR="\${GHIDRA_INSTALL_DIR:-${ghidraDir}}"` : '# export GHIDRA_INSTALL_DIR=/absolute/path/to/ghidra_12.2_PUBLIC'}
-${javaHome ? `export JAVA_HOME="\${JAVA_HOME:-${javaHome}}"` : '# export JAVA_HOME=/absolute/path/to/jdk-25'}
+${ghidraDir ? `export GHIDRA_INSTALL_DIR="\${GHIDRA_INSTALL_DIR:-${escapeShDouble(ghidraDir)}}"` : '# export GHIDRA_INSTALL_DIR=/absolute/path/to/ghidra_12.2_PUBLIC'}
+${javaHome ? `export JAVA_HOME="\${JAVA_HOME:-${escapeShDouble(javaHome)}}"` : '# export JAVA_HOME=/absolute/path/to/jdk-25'}
 
 for arg in "$@"; do
   case "$arg" in
@@ -331,7 +354,7 @@ fi
 ${
   opts.verifyDoctorAfter
     ? `"\${REA_CMD[@]}" doctor ${
-        opts.clients.length > 0 ? opts.clients.map((c) => `--client ${c}`).join(' ') : '--provider ghidra'
+        safeClients.length > 0 ? safeClients.map((c) => `--client ${c}`).join(' ') : '--provider ghidra'
       } --json`
     : '# Skipped post-setup doctor check'
 }
@@ -355,10 +378,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-$PkgSpec = "${pkgSpec}"
+$PkgSpec = "${escapePsDouble(pkgSpec)}"
 $PreferGlobal = $${opts.preferGlobalNpm ? 'true' : 'false'}
-${ghidraDir ? `if (-not $env:GHIDRA_INSTALL_DIR) { $env:GHIDRA_INSTALL_DIR = "${ghidraDir.replace(/"/g, '`"')}" }` : '# $env:GHIDRA_INSTALL_DIR = "C:\\tools\\ghidra_12.2_PUBLIC"'}
-${javaHome ? `if (-not $env:JAVA_HOME) { $env:JAVA_HOME = "${javaHome.replace(/"/g, '`"')}" }` : '# $env:JAVA_HOME = "C:\\Program Files\\Java\\jdk-25"'}
+${ghidraDir ? `if (-not $env:GHIDRA_INSTALL_DIR) { $env:GHIDRA_INSTALL_DIR = "${escapePsDouble(ghidraDir)}" }` : '# $env:GHIDRA_INSTALL_DIR = "C:\\tools\\ghidra_12.2_PUBLIC"'}
+${javaHome ? `if (-not $env:JAVA_HOME) { $env:JAVA_HOME = "${escapePsDouble(javaHome)}" }` : '# $env:JAVA_HOME = "C:\\Program Files\\Java\\jdk-25"'}
 
 Write-Host "[REA Installer] Checking Windows x64 prerequisites..." -ForegroundColor Cyan
 if ($env:PROCESSOR_ARCHITECTURE -ne "AMD64") {
@@ -367,8 +390,8 @@ if ($env:PROCESSOR_ARCHITECTURE -ne "AMD64") {
 
 $nodeCmd = Get-Command node.exe -ErrorAction Stop
 $nodeVer = (& $nodeCmd.Source -v).Trim().TrimStart('v')
-if ($nodeVer -match '-') { throw "Prerelease Node.js ($nodeVer) is unsupported." }
-$p = $nodeVer.Split('.') | ForEach-Object { [int]$_ }
+if ($nodeVer -notmatch '^(\\d+)\\.(\\d+)\\.(\\d+)$') { throw "Unexpected or prerelease Node.js version string ($nodeVer) is unsupported." }
+$p = @([int]$Matches[1], [int]$Matches[2], [int]$Matches[3])
 $ok = (($p[0] -eq 22) -and ($p[1] -gt 23 -or ($p[1] -eq 23 -and $p[2] -ge 4))) -or
       (($p[0] -eq 24) -and ($p[1] -gt 22 -or ($p[1] -eq 22 -and $p[2] -ge 1))) -or
       (($p[0] -eq 26) -and ($p[1] -gt 12 -or ($p[1] -eq 12 -and $p[2] -ge 1))) -or
@@ -419,8 +442,8 @@ if ($LASTEXITCODE -ne 0) { throw "Setup failed with exit code $LASTEXITCODE." }
 ${
   opts.verifyDoctorAfter
     ? `& $exe @($prefix + @("doctor"${
-        opts.clients.length > 0
-          ? ', ' + opts.clients.flatMap((c) => ['--client', c]).map((a) => `"${a}"`).join(', ')
+        safeClients.length > 0
+          ? ', ' + safeClients.flatMap((c) => ['--client', c]).map((a) => `"${a}"`).join(', ')
           : ', "--provider", "ghidra"'
       }, "--json"))`
     : '# Post-setup doctor verification disabled'

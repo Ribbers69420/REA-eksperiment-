@@ -8,6 +8,11 @@ import {
   runGeminiWithRetry,
 } from '@/lib/gemini';
 import { buildOfflineResearchBriefing } from '@/lib/offline-re-advisor';
+import {
+  parseBoundedJsonBody,
+  SECURE_API_HEADERS,
+  verifyLocalMutationAuth,
+} from '@/lib/local-auth-guard';
 
 interface CachedResearchResponse {
   answer: string;
@@ -53,30 +58,48 @@ function setCachedResult(key: string, value: Omit<CachedResearchResponse, 'expir
 }
 
 export async function POST(req: NextRequest) {
-  let query = '';
+  const auth = verifyLocalMutationAuth(req);
+  if (!auth.authorized) {
+    return NextResponse.json(
+      { error: auth.reason || 'Unauthorized research request.' },
+      { status: 403, headers: SECURE_API_HEADERS }
+    );
+  }
+
+  const parsed = await parseBoundedJsonBody<{ query?: unknown }>(req, {
+    maxBytes: 16 * 1024,
+    allowEmpty: false,
+  });
+  if (!parsed.ok) {
+    return NextResponse.json(
+      { error: parsed.error },
+      { status: parsed.status, headers: SECURE_API_HEADERS }
+    );
+  }
+
+  const query = typeof parsed.data.query === 'string' ? parsed.data.query.trim() : '';
+  if (!query || query.length > 600) {
+    return NextResponse.json(
+      { error: 'Please enter a research query between 1 and 600 characters.' },
+      { status: 400, headers: SECURE_API_HEADERS }
+    );
+  }
 
   try {
-    const body = (await req.json().catch(() => ({}))) as { query?: unknown };
-    query = typeof body.query === 'string' ? body.query.trim() : '';
-
-    if (!query || query.length > 600) {
-      return NextResponse.json(
-        { error: 'Please enter a research query between 1 and 600 characters.' },
-        { status: 400 }
-      );
-    }
-
     const cacheKey = query.toLowerCase().replace(/\s+/g, ' ');
     const cached = getCachedResult(cacheKey);
     if (cached) {
-      return NextResponse.json({
-        answer: cached.answer,
-        sources: cached.sources,
-        model: cached.model,
-        fallback: Boolean(cached.fallback),
-        fallbackNotice: cached.fallbackNotice,
-        cached: true,
-      });
+      return NextResponse.json(
+        {
+          answer: cached.answer,
+          sources: cached.sources,
+          model: cached.model,
+          fallback: Boolean(cached.fallback),
+          fallbackNotice: cached.fallbackNotice,
+          cached: true,
+        },
+        { status: 200, headers: SECURE_API_HEADERS }
+      );
     }
 
     const ai = getGeminiClient();
@@ -128,34 +151,26 @@ export async function POST(req: NextRequest) {
     };
 
     setCachedResult(cacheKey, payload);
-    return NextResponse.json(payload);
+    return NextResponse.json(payload, { status: 200, headers: SECURE_API_HEADERS });
   } catch (error) {
     const classified = classifyGeminiError(error);
-    if (query) {
-      const offlineBriefing = buildOfflineResearchBriefing(query);
-      const reason =
-        classified.code === 'RESOURCE_EXHAUSTED'
-          ? 'Cloud Gemini search quota reached (429)'
-          : classified.code === 'API_KEY_MISSING'
-          ? 'Offline mode (no cloud key configured)'
-          : `Cloud search temporarily unavailable (${classified.status})`;
+    const offlineBriefing = buildOfflineResearchBriefing(query);
+    const reason =
+      classified.code === 'RESOURCE_EXHAUSTED'
+        ? 'Cloud Gemini search quota reached (429)'
+        : classified.code === 'API_KEY_MISSING'
+        ? 'Offline mode (no cloud key configured)'
+        : `Cloud search temporarily unavailable (${classified.status})`;
 
-      return NextResponse.json({
+    return NextResponse.json(
+      {
         answer: offlineBriefing.answer,
         sources: offlineBriefing.sources,
         model: 'rea-local-kb',
         fallback: true,
         fallbackNotice: `${reason} — served automatically via Local REA Offline Knowledge Base.`,
-      });
-    }
-
-    return NextResponse.json(
-      {
-        error: classified.message,
-        code: classified.code,
-        retryable: classified.retryable,
       },
-      { status: classified.status }
+      { status: 200, headers: SECURE_API_HEADERS }
     );
   }
 }

@@ -726,7 +726,11 @@ export function evaluateExternalToolMatrix(
       isStubOrEcho: jdkAtt.isStub,
       detail:
         jdkAtt.state === 'functionally_verified'
-          ? `Full JDK compiled and executed a real Java class (0xCAFEBABE verified).`
+          ? `Full JDK${paths.javaVersion ? ` (${paths.javaVersion})` : ''} compiled and executed a real Java class (0xCAFEBABE verified)${
+              paths.javaVersion && Number((paths.javaVersion.match(/\d+/) || ['0'])[0]) < 25
+                ? ' (note: Ghidra 12.2+ headless analysis requires JDK 25+)'
+                : '.'
+            }`
           : jdkAtt.isStub
           ? `Rejected echo stub: ${jdkAtt.observedOutput}`
           : jdkAtt.state === 'found'
@@ -891,7 +895,7 @@ export function computeReadinessScore(
   const applicableTools = toolChecks.filter((t) => t.attestationState !== 'not_applicable').length;
 
   let status: ReadinessStatus = 'ready';
-  if (score < 50 || failedTools > 0 && score < 70) status = 'missing';
+  if (score < 50 || (failedTools > 0 && score < 70)) status = 'missing';
   else if (score < 85 || failedTools > 0) status = 'warning';
 
   const summaryText =

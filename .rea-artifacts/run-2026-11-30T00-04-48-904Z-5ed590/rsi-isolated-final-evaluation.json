@@ -1,0 +1,17 @@
+{
+  "schema": "rea.rsi_isolated_final_eval.v1",
+  "ok": true,
+  "isolatedProcessPid": 12647,
+  "candidateId": "rule_cand_structured_v1",
+  "candidateName": "Candidate C (Expanded Dynamic-Exec & Electron Isolation Rule)",
+  "contaminationClean": true,
+  "finalTestSampleCount": 5,
+  "finalTestSplitSha256": "f63f13331dab3a79398217ee8c15dd02bc66efcd5aaa2f5ca149ba4c9c7c69f1",
+  "baselineFinalF1": 0,
+  "candidateFinalF1": 1,
+  "candidateFinalPrecision": 1,
+  "candidateFinalRecall": 1,
+  "deltaF1": 1,
+  "baselineRegressions": 0,
+  "improved": true
+}

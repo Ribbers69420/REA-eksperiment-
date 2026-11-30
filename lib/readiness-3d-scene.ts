@@ -422,12 +422,13 @@ export function createReadinessTopologyScene(
   coreGroup.add(haloMesh);
 
   // Part 4: Instanced Precision Fastener Ring (24 hex bolts)
+  const upAxis = new THREE.Vector3(0, 1, 0);
   const boltGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.036, 0.07, 6));
   const boltInst = new THREE.InstancedMesh(boltGeo, accentSteelMat, 24);
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
     _vec3.set(Math.cos(a) * 1.34, 0.34, Math.sin(a) * 1.34);
-    _quat.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a);
+    _quat.setFromAxisAngle(upAxis, -a);
     _mat4.compose(_vec3, _quat, _scaleVec);
     boltInst.setMatrixAt(i, _mat4);
   }
@@ -451,7 +452,6 @@ export function createReadinessTopologyScene(
   // 16 instanced radial brushed aluminum cooling fins
   const finGeo = trackGeo(new THREE.BoxGeometry(0.06, 0.56, 0.26));
   const finInst = new THREE.InstancedMesh(finGeo, anodizedAluminumMat, 16);
-  const upAxis = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
     _vec3.set(Math.cos(a) * 0.92, 0.38, Math.sin(a) * 0.92);
@@ -812,8 +812,16 @@ export function createReadinessTopologyScene(
     }
   };
 
+  const onContextLost = (e: Event) => {
+    e.preventDefault();
+    disposed = true;
+    window.cancelAnimationFrame(frameId);
+    window.clearTimeout(frameId);
+  };
+
   renderer.domElement.addEventListener('pointerdown', onPointerDown);
   renderer.domElement.addEventListener('pointerup', onPointerUp);
+  renderer.domElement.addEventListener('webglcontextlost', onContextLost);
 
   const resize = () => {
     if (disposed) return;
@@ -913,6 +921,7 @@ export function createReadinessTopologyScene(
     controls.removeEventListener('change', onControlChange);
     renderer.domElement.removeEventListener('pointerdown', onPointerDown);
     renderer.domElement.removeEventListener('pointerup', onPointerUp);
+    renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
     controls.dispose();
     disposableGeometries.forEach((g) => g.dispose());
     disposableMaterials.forEach((m) => m.dispose());

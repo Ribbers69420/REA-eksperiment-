@@ -168,3 +168,92 @@ test('hardened Electron desktop spec enforces contextIsolation, sandbox, and loo
   assert.ok(spec.securityChecklist.some((item) => item.detail.includes('X-REA-Local-Token')));
   assert.ok(spec.securityChecklist.length >= 6);
 });
+
+test('manifest verification rejects empty files, case-colliding duplicates, and drive-prefixed paths', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rea-ed25519-hardening-'));
+  try {
+    const keys = generateReleaseSigningKeyPair();
+    fs.mkdirSync(path.join(dir, 'app'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'app/index.js'), 'ok', 'utf8');
+    const buf = Buffer.from('ok', 'utf8');
+    const sha = crypto.createHash('sha256').update(buf).digest('hex');
+
+    const emptyEnv = signReleaseManifest(
+      {
+        schema: 'rea.signed_release_manifest.v1',
+        releaseVersion: '2.4.0',
+        releaseSequence: 1,
+        targetPlatform: 'win32-x64',
+        minCompatibleSchemaVersion: 1,
+        createdAt: '2026-11-29T00:00:00.000Z',
+        files: [],
+      },
+      keys.privateKeyPem,
+      keys.keyId
+    );
+    const emptyRes = verifySignedReleaseEnvelope({
+      envelope: emptyEnv,
+      pinnedPublicKeyPem: keys.publicKeyPem,
+      stagedDir: dir,
+      currentSequence: 0,
+      expectedPlatform: 'win32-x64',
+      supportedSchemaVersion: 1,
+    });
+    assert.equal(emptyRes.valid, false);
+    assert.match(emptyRes.reason ?? '', /zero files/i);
+
+    const dupEnv = signReleaseManifest(
+      {
+        schema: 'rea.signed_release_manifest.v1',
+        releaseVersion: '2.4.0',
+        releaseSequence: 1,
+        targetPlatform: 'win32-x64',
+        minCompatibleSchemaVersion: 1,
+        createdAt: '2026-11-29T00:00:00.000Z',
+        files: [
+          { relativePath: 'app/index.js', sha256: sha, byteLength: buf.byteLength },
+          { relativePath: 'app\\Index.js', sha256: sha, byteLength: buf.byteLength },
+        ],
+      },
+      keys.privateKeyPem,
+      keys.keyId
+    );
+    const dupRes = verifySignedReleaseEnvelope({
+      envelope: dupEnv,
+      pinnedPublicKeyPem: keys.publicKeyPem,
+      stagedDir: dir,
+      currentSequence: 0,
+      expectedPlatform: 'win32-x64',
+      supportedSchemaVersion: 1,
+    });
+    assert.equal(dupRes.valid, false);
+    assert.match(dupRes.reason ?? '', /Duplicate or colliding/i);
+
+    const driveEnv = signReleaseManifest(
+      {
+        schema: 'rea.signed_release_manifest.v1',
+        releaseVersion: '2.4.0',
+        releaseSequence: 1,
+        targetPlatform: 'win32-x64',
+        minCompatibleSchemaVersion: 1,
+        createdAt: '2026-11-29T00:00:00.000Z',
+        files: [{ relativePath: 'C:Windows\\win.ini', sha256: sha, byteLength: buf.byteLength }],
+      },
+      keys.privateKeyPem,
+      keys.keyId
+    );
+    const driveRes = verifySignedReleaseEnvelope({
+      envelope: driveEnv,
+      pinnedPublicKeyPem: keys.publicKeyPem,
+      stagedDir: dir,
+      currentSequence: 0,
+      expectedPlatform: 'win32-x64',
+      supportedSchemaVersion: 1,
+    });
+    assert.equal(driveRes.valid, false);
+    assert.match(driveRes.reason ?? '', /Unsafe relative path/i);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+

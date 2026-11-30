@@ -11,7 +11,11 @@ import {
   sanitizePathInput,
 } from '@/lib/host-probe';
 import { evaluateRuntimeEnvScan } from '@/lib/runtime-validator';
-import { verifyLocalMutationAuth } from '@/lib/local-auth-guard';
+import {
+  parseBoundedJsonBody,
+  SECURE_API_HEADERS,
+  verifyLocalMutationAuth,
+} from '@/lib/local-auth-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -79,7 +83,9 @@ function scanServerProcessEnv() {
       REA_LOG_LEVEL: sanitizePathInput(process.env.REA_LOG_LEVEL),
       // Security: expose ONLY boolean presence for API keys, never secret material
       GEMINI_API_KEY_PRESENT: Boolean(
-        process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 0
+        process.env.GEMINI_API_KEY &&
+          process.env.GEMINI_API_KEY.trim().length > 0 &&
+          process.env.GEMINI_API_KEY.trim() !== 'MY_GEMINI_API_KEY'
       ),
       HAS_JAVA_OPTIONS_CONFLICT: Boolean(
         process.env._JAVA_OPTIONS && process.env._JAVA_OPTIONS.trim().length > 0
@@ -111,24 +117,37 @@ function scanServerProcessEnv() {
 
 export async function GET() {
   const report = scanServerProcessEnv();
-  return NextResponse.json(report, { status: 200 });
+  return NextResponse.json(report, { status: 200, headers: SECURE_API_HEADERS });
 }
 
 export async function POST(req: NextRequest) {
   const auth = verifyLocalMutationAuth(req);
   if (!auth.authorized) {
-    return NextResponse.json({ error: auth.reason || 'Unauthorized local mutation.' }, { status: 403 });
+    return NextResponse.json(
+      { error: auth.reason || 'Unauthorized local mutation.' },
+      { status: 403, headers: SECURE_API_HEADERS }
+    );
   }
   try {
-    const body = await req.json().catch(() => ({}));
-    const action = typeof body?.action === 'string' ? body.action.trim() : 'strip_java_conflicts';
+    const parsed = await parseBoundedJsonBody(req, { maxBytes: 16 * 1024, allowEmpty: true });
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { error: parsed.error },
+        { status: parsed.status, headers: SECURE_API_HEADERS }
+      );
+    }
+    const body = parsed.data;
+    const action = typeof body.action === 'string' ? body.action.trim() : 'strip_java_conflicts';
 
     if (
       action !== 'strip_java_conflicts' &&
       action !== 'sync_saved_env' &&
       action !== 'hydrate_process_env'
     ) {
-      return NextResponse.json({ error: 'Unsupported runtime-env action.' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Unsupported runtime-env action.' },
+        { status: 400, headers: SECURE_API_HEADERS }
+      );
     }
 
     if (
@@ -168,11 +187,11 @@ export async function POST(req: NextRequest) {
     }
 
     const report = scanServerProcessEnv();
-    return NextResponse.json(report, { status: 200 });
+    return NextResponse.json(report, { status: 200, headers: SECURE_API_HEADERS });
   } catch {
     return NextResponse.json(
       { error: 'Unable to validate server process.env.' },
-      { status: 400 }
+      { status: 400, headers: SECURE_API_HEADERS }
     );
   }
 }

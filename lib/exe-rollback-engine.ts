@@ -178,36 +178,66 @@ export function verifySignedReleaseEnvelope(input: {
     };
   }
 
+  if (
+    !envelope.manifest.releaseVersion ||
+    /[\0\r\n/\\]/.test(envelope.manifest.releaseVersion)
+  ) {
+    return { valid: false, reason: 'Invalid or unsafe releaseVersion in manifest.' };
+  }
+
+  if (!Array.isArray(envelope.manifest.files) || envelope.manifest.files.length === 0) {
+    return { valid: false, reason: 'Release manifest declares zero files.' };
+  }
+
   const baseRoot = path.resolve(stagedDir);
   const basePrefix = baseRoot.endsWith(path.sep) ? baseRoot : `${baseRoot}${path.sep}`;
+  const seenNormalizedPaths = new Set<string>();
 
   for (const fileEntry of envelope.manifest.files) {
+    const rel = fileEntry.relativePath;
     if (
-      !fileEntry.relativePath ||
-      fileEntry.relativePath.includes('..') ||
-      path.isAbsolute(fileEntry.relativePath)
+      !rel ||
+      /[\0\r\n]/.test(rel) ||
+      rel.includes('..') ||
+      rel.startsWith('/') ||
+      rel.startsWith('\\') ||
+      /^[A-Za-z]:/.test(rel) ||
+      path.isAbsolute(rel)
     ) {
-      return { valid: false, reason: `Unsafe relative path in manifest: ${fileEntry.relativePath}` };
+      return { valid: false, reason: `Unsafe relative path in manifest: ${rel}` };
     }
-    const fullPath = path.resolve(baseRoot, fileEntry.relativePath);
+    const normalizedRel = rel.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+    if (seenNormalizedPaths.has(normalizedRel)) {
+      return { valid: false, reason: `Duplicate or colliding path in manifest: ${rel}` };
+    }
+    seenNormalizedPaths.add(normalizedRel);
+
+    if (!Number.isInteger(fileEntry.byteLength) || fileEntry.byteLength < 0) {
+      return { valid: false, reason: `Invalid byteLength for ${rel}: ${fileEntry.byteLength}` };
+    }
+    if (!/^[0-9a-f]{64}$/i.test(fileEntry.sha256)) {
+      return { valid: false, reason: `Invalid SHA-256 format for ${rel}: ${fileEntry.sha256}` };
+    }
+
+    const fullPath = path.resolve(baseRoot, rel.replace(/\\/g, '/'));
     if (!fullPath.startsWith(basePrefix)) {
-      return { valid: false, reason: `Path escapes staging directory: ${fileEntry.relativePath}` };
+      return { valid: false, reason: `Path escapes staging directory: ${rel}` };
     }
     if (!fs.existsSync(fullPath)) {
-      return { valid: false, reason: `Declared release file missing from staging: ${fileEntry.relativePath}` };
+      return { valid: false, reason: `Declared release file missing from staging: ${rel}` };
     }
     const raw = fs.readFileSync(fullPath);
     if (raw.byteLength !== fileEntry.byteLength) {
       return {
         valid: false,
-        reason: `Byte length mismatch for ${fileEntry.relativePath}: expected ${fileEntry.byteLength}, found ${raw.byteLength}.`,
+        reason: `Byte length mismatch for ${rel}: expected ${fileEntry.byteLength}, found ${raw.byteLength}.`,
       };
     }
     const digest = crypto.createHash('sha256').update(raw).digest('hex');
     if (digest !== fileEntry.sha256.toLowerCase()) {
       return {
         valid: false,
-        reason: `SHA-256 mismatch for ${fileEntry.relativePath}: expected ${fileEntry.sha256}, observed ${digest}.`,
+        reason: `SHA-256 mismatch for ${rel}: expected ${fileEntry.sha256}, observed ${digest}.`,
       };
     }
   }
@@ -371,9 +401,11 @@ export function applyTransactionalReleaseUpdate(input: {
   appendJournal('ACTIVATION_PENDING', `Promoted staged bundle into versioned slot ${slotName}.`);
 
   const rollback = (reason: string): TransactionalApplyResult => {
-    // Restore active pointer to previous verified slot and clean up failed candidate slot
+    // Restore active pointer atomically to previous verified slot and clean up failed candidate slot
     if (previousSlotDir && fs.existsSync(previousSlotDir)) {
-      fs.writeFileSync(activeMetaPath, `${JSON.stringify(currentActive, null, 2)}\n`, 'utf8');
+      const rollbackTmpPath = `${activeMetaPath}.rollback.tmp`;
+      fs.writeFileSync(rollbackTmpPath, `${JSON.stringify(currentActive, null, 2)}\n`, 'utf8');
+      fs.renameSync(rollbackTmpPath, activeMetaPath);
     }
     fs.rmSync(targetSlotDir, { recursive: true, force: true });
     appendJournal('ROLLED_BACK', `Rolled back to ${currentActive.releaseVersion} (seq ${currentActive.releaseSequence}): ${reason}`);

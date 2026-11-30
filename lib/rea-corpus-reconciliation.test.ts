@@ -55,14 +55,36 @@ test('upstream provenance is pinned to exact commit SHA (no floating main refs)'
   assert.equal(REA_UPSTREAM_PROVENANCE.license, 'MIT');
 });
 
-test('bundled local offline companion snapshots verify against their SHA-256 digests and declare honest provenance', () => {
+test('bundled local offline snapshots cover all 142 upstream 6.10.1 files (129 guides + 9 skills + 4 root) with SHA-256 digests', () => {
+  const manifest = buildCorpusReconciliationManifest();
+  assert.equal(manifest.counts.bundledLocalSnapshots, 142);
+  const pinnedVerified = manifest.entries.filter(
+    (e) => e.provenance === 'pinned_local_snapshot_verified' && e.rawSha256 && e.rawSha256.length === 64
+  );
+  assert.equal(pinnedVerified.length, 142);
+
   const readme = getBundledLocalSnapshot('README.md');
   assert.ok(readme);
   const check = verifyBundledLocalSnapshotIntegrity(readme);
   assert.equal(check.valid, true);
-  assert.equal(readme.provenance, 'workbench_companion_reference');
 
   const tagOnlyDoc = getBundledLocalSnapshot('docs/design/limits-and-recovery.md');
   assert.ok(tagOnlyDoc);
   assert.equal(verifyBundledLocalSnapshotIntegrity(tagOnlyDoc).valid, true);
+});
+
+test('manifest is memoized and getReconciledCorpusEntry validates paths safely in O(1)', async () => {
+  const { getReconciledCorpusEntry } = await import('./rea-corpus-reconciliation');
+  const m1 = buildCorpusReconciliationManifest();
+  const m2 = buildCorpusReconciliationManifest();
+  assert.strictEqual(m1, m2);
+
+  const readmeEntry = getReconciledCorpusEntry('README.md');
+  assert.ok(readmeEntry);
+  assert.equal(readmeEntry.membership, 'ROOT_DOC_4');
+
+  assert.equal(getReconciledCorpusEntry('../etc/passwd'), null);
+  assert.equal(getReconciledCorpusEntry('/etc/passwd'), null);
+  assert.equal(getReconciledCorpusEntry('docs\\README.md'), null);
+  assert.equal(getReconciledCorpusEntry(''), null);
 });

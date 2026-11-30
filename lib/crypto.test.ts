@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {
+  BASELINE_4097_TEST_VECTORS,
   bytesToLowerHex,
   computeBlobSha256WithRecord,
   computeBufferSha256WithRecord,
@@ -10,6 +11,7 @@ import {
   formatDisplayEvidenceId,
   isValidSha256Hex,
   normalizeViewToExactUint8Array,
+  verify4097ByteBaselineConsistency,
 } from './crypto';
 
 const NIST_EMPTY = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
@@ -48,16 +50,21 @@ test('SHA-256 block-padding boundaries (55, 56, 63, 64, 65 bytes) match Node cry
   }
 });
 
-test('4,097-byte & 70,000-byte last-byte delta pairs produce distinct canonical hashes', async () => {
-  const a4097 = new Uint8Array(4097);
-  const b4097 = new Uint8Array(4097);
-  b4097[4096] = 0x01;
+test('4,097-byte & 70,000-byte last-byte delta pairs and verify4097ByteBaselineConsistency produce distinct canonical hashes', async () => {
+  const baselineReport = await verify4097ByteBaselineConsistency();
+  assert.equal(baselineReport.verified, true);
+  assert.equal(baselineReport.byteLength, 4097);
+  assert.equal(baselineReport.deltaOffset, 4096);
+  assert.equal(baselineReport.webCryptoDigestA, BASELINE_4097_TEST_VECTORS.expectedDigestA);
+  assert.equal(baselineReport.webCryptoDigestB, BASELINE_4097_TEST_VECTORS.expectedDigestB);
+  assert.equal(baselineReport.incrementalDigestA, BASELINE_4097_TEST_VECTORS.expectedDigestA);
+  assert.equal(baselineReport.incrementalDigestB, BASELINE_4097_TEST_VECTORS.expectedDigestB);
+  assert.equal(baselineReport.distinctDigests, true);
+  assert.equal(baselineReport.distinctEvidenceIds, true);
 
-  const recA = await computeBufferSha256WithRecord(a4097);
-  const recB = await computeBufferSha256WithRecord(b4097);
-  assert.notEqual(recA.observedDigest, recB.observedDigest);
-  assert.equal(recA.observedDigest, crypto.createHash('sha256').update(a4097).digest('hex'));
-  assert.equal(recB.observedDigest, crypto.createHash('sha256').update(b4097).digest('hex'));
+  const fallbackReport = await verify4097ByteBaselineConsistency(null);
+  assert.equal(fallbackReport.verified, true);
+  assert.equal(fallbackReport.recordA.executedEngine, 'incremental-fips180-4');
 
   const a70k = new Uint8Array(70_000);
   const b70k = new Uint8Array(70_000);

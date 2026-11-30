@@ -11,7 +11,11 @@ import {
 import { buildReadinessReport } from '../lib/readiness-engine';
 import { inspectBinaryHeaderBytes } from '../lib/rea-static-analyzer';
 import { computeFileSha256AndHeader, sha256Bytes } from '../lib/sha256';
-import { computeBufferSha256WithRecord, computeBlobSha256WithRecord } from '../lib/crypto';
+import {
+  computeBufferSha256WithRecord,
+  computeBlobSha256WithRecord,
+  verify4097ByteBaselineConsistency,
+} from '../lib/crypto';
 import { buildCorpusReconciliationManifest } from '../lib/rea-corpus-reconciliation';
 import {
   applyTransactionalReleaseUpdate,
@@ -19,7 +23,7 @@ import {
   signReleaseManifest,
   type SignedReleaseManifest,
 } from '../lib/exe-rollback-engine';
-import { RSI_CANDIDATE_RULES, runBoundedRsiSelection } from '../lib/weight-space-lab';
+import { RSI_CANDIDATE_RULES, runBoundedRsiSelection } from '../lib/rsi-inspector';
 import { createEchoToolchainFixture } from '../lib/test-fixtures';
 
 interface PersistedArtifactRef {
@@ -228,6 +232,7 @@ async function main() {
 
   // 4. Independent SHA-256 & Web Crypto cross-check (4,097 B + 70,000 B + non-zero byteOffset vs Node crypto)
   const t4 = Date.now();
+  const baseline4097 = await verify4097ByteBaselineConsistency();
   const buf4097A = new Uint8Array(4097);
   const buf4097B = new Uint8Array(4097);
   buf4097B[4096] = 0x01;
@@ -258,6 +263,7 @@ async function main() {
   });
 
   const shaPassed =
+    baseline4097.verified === true &&
     ts4097A === node4097A &&
     ts4097B === node4097B &&
     wc4097A.observedDigest === node4097A &&

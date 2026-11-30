@@ -1,0 +1,34 @@
+{
+  "schema": "rea.corpus_reconciliation_manifest.v2",
+  "provenance": {
+    "repository": "morluto/rea",
+    "tag": "rea-agents-6.10.1",
+    "commitSha": "8bb01b514ac766c0c3ecc8f362bd38186eaec9c2",
+    "treeSha": "cbd9a4929a80005042c88902d04c4f72da2d3ec9",
+    "manifestBlobSha": "a0e9e34d39afd67238a1732901a703c00c665375",
+    "manifestPath": "docs/.vitepress/documentation.ts",
+    "license": "MIT",
+    "copyrightNotice": "Copyright (c) morluto — Reverse Engineer Anything (MIT License)",
+    "pinnedBlobBaseUrl": "https://github.com/morluto/rea/blob/8bb01b514ac766c0c3ecc8f362bd38186eaec9c2",
+    "pinnedRawBaseUrl": "https://raw.githubusercontent.com/morluto/rea/8bb01b514ac766c0c3ecc8f362bd38186eaec9c2"
+  },
+  "counts": {
+    "upstreamTagGuides": 129,
+    "extendedCatalogGuides": 156,
+    "guideUnionTotal": 160,
+    "sharedGuides": 125,
+    "upstreamTagOnlyGuides": 4,
+    "extendedOnlyGuides": 31,
+    "managedSkills": 9,
+    "rootDocs": 4,
+    "totalReconciledPaths": 173,
+    "bundledLocalSnapshots": 142
+  },
+  "upstreamOnlyPaths": [
+    "design/limits-and-recovery.md",
+    "design/rea-limit-inventory.md",
+    "development/roadmap.md",
+    "capability-composition.md"
+  ],
+  "manifestSha256": "7c73bd814e5d28843b281f660565a1c1aa7285b9e24ca63f0712b717bc39ea3c"
+}

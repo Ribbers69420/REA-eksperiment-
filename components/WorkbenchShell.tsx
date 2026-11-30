@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import {
   Activity,
   Binary,
+  Bot,
   ClipboardCheck,
   ClipboardList,
   Cpu,
@@ -59,6 +60,7 @@ import { ReaRepoExplorerView } from './ReaRepoExplorerView';
 import { ReaTargetInspectorView } from './ReaTargetInspectorView';
 import { AuditLedger } from './AuditLedger';
 import { WeightSpaceRsiLabView } from './WeightSpaceRsiLabView';
+import { WorkbenchCopilotDrawer } from './WorkbenchCopilotDrawer';
 
 type NavSectionId =
   | 'ai_readiness'
@@ -180,6 +182,7 @@ export function WorkbenchShell() {
   const [cachedReadinessReport, setCachedReadinessReport] = useState<ReadinessReport | null>(null);
   const [cachedSelfHealReport, setCachedSelfHealReport] = useState<SelfHealReport | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [copilotOpen, setCopilotOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [autoMaintainEnabled, setAutoMaintainEnabled] = useState(false);
   const [maintenanceState, setMaintenanceState] = useState<{
@@ -415,7 +418,7 @@ export function WorkbenchShell() {
     setMobileMenuOpen(false);
   };
 
-  const handleJumpToBuilder = (mode: 'powershell' | 'mcp') => {
+  const handleJumpToBuilder = (mode: Win11SubView) => {
     setWin11SubView(mode);
     setActiveNav('win11_offline');
     setMobileMenuOpen(false);
@@ -662,6 +665,16 @@ export function WorkbenchShell() {
           <div className="flex items-center gap-2.5 shrink-0">
             <button
               type="button"
+              onClick={() => setCopilotOpen((prev) => !prev)}
+              aria-label="Open REA Hybrid Workbench Copilot"
+              aria-expanded={copilotOpen}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded-md transition-colors whitespace-nowrap shrink-0"
+            >
+              <Bot className="w-3.5 h-3.5" />
+              <span>Hybrid Copilot</span>
+            </button>
+            <button
+              type="button"
               onClick={toggleTheme}
               aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
               aria-pressed={isDark}
@@ -855,6 +868,15 @@ export function WorkbenchShell() {
             </motion.div>
           </WorkbenchErrorBoundary>
         </main>
+        <WorkbenchCopilotDrawer
+          open={copilotOpen}
+          onClose={() => setCopilotOpen(false)}
+          activeNav={activeNav}
+          onNavigate={(navId) => {
+            handleSelectNav(navId as NavSectionId);
+          }}
+          onToast={showToast}
+        />
       </div>
     </div>
   );

@@ -15,10 +15,8 @@
   "dependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "@google/genai": "^3.6.1",
-    "@hookform/resolvers": "^7.0.9",
     "@types/three": "^0.187.0",
-    "autoprefixer": "^10.4.21",
-    "class-variance-authority": "^0.7.1",
+    "autoprefixer": "^10.7.1",
     "clsx": "^2.1.1",
     "firebase": "^13.4.0",
     "lucide-react": "^1.83.0",

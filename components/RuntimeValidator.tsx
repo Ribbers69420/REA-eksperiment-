@@ -73,11 +73,18 @@ function EnvAttestationBadge({ state }: { state: AttestationState }) {
   }
 }
 
-function TierTag({ tier }: { tier: RuntimeEnvCheckItem['tier'] }) {
+function TierTag({ tier, envKey }: { tier: RuntimeEnvCheckItem['tier']; envKey?: string }) {
   if (tier === 'mandatory') {
+    const isNativeBridge = envKey === 'GHIDRA_INSTALL_DIR' || envKey === 'JAVA_HOME';
     return (
-      <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800/80">
-        Mandatory
+      <span
+        className={`inline-flex items-center px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide rounded border ${
+          isNativeBridge
+            ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/80'
+            : 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 border-blue-200 dark:border-blue-800/80'
+        }`}
+      >
+        {isNativeBridge ? 'Native Bridge' : 'Core Runtime'}
       </span>
     );
   }
@@ -240,20 +247,24 @@ export function RuntimeValidator({
       })
     : 'Scanning...';
 
+  const hasExplicitFailedEntry = report?.entries.some((e) => e.attestationState === 'failed') ?? false;
+  const nodeRuntimeVerified =
+    report?.entries.find((e) => e.key === 'NODE_RUNTIME')?.attestationState === 'functionally_verified';
+
   const overallBadge = !report ? null : report.overallStatus === 'ready' ? (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded border bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/70 whitespace-nowrap">
       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
       Environment Ready
     </span>
-  ) : report.overallStatus === 'degraded' ? (
+  ) : !hasExplicitFailedEntry && nodeRuntimeVerified ? (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded border bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800/70 whitespace-nowrap">
       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-      Degraded
+      Core Verified · Native Bridges Unset
     </span>
   ) : (
     <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-medium rounded border bg-red-50 dark:bg-red-950/40 text-red-800 dark:text-red-300 border-red-200 dark:border-red-800/70 whitespace-nowrap">
       <XCircle className="w-3.5 h-3.5 shrink-0" />
-      Missing Mandatory Paths
+      Invalid / Failed Paths
     </span>
   );
 
@@ -589,7 +600,7 @@ export function RuntimeValidator({
                           <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
                             {entry.key}
                           </span>
-                          <TierTag tier={entry.tier} />
+                          <TierTag tier={entry.tier} envKey={entry.key} />
                         </div>
                         <div className="text-[11px] text-slate-500 dark:text-slate-400">{entry.label}</div>
                       </td>

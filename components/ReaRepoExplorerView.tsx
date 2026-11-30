@@ -58,9 +58,14 @@ interface LoadedDocState {
   path: string;
   revision: string;
   commitSha?: string;
-  source: 'github_pinned_commit' | 'local_offline_snapshot' | 'missing_original';
+  source:
+    | 'github_pinned_commit'
+    | 'local_offline_snapshot'
+    | 'local_offline_companion_snapshot'
+    | 'missing_original';
   provenance:
     | 'verified_original_github_commit'
+    | 'pinned_local_snapshot_verified'
     | 'workbench_companion_reference'
     | 'missing_original_on_disk';
   originalAvailable: boolean;
@@ -919,7 +924,7 @@ export function ReaRepoExplorerView({ onOpenInspector, onToast }: ReaRepoExplore
                   Programmatically Reconciled REA Corpus ({corpusManifest.counts.guideUnionTotal} Guide Union + {corpusManifest.counts.managedSkills} Skills + {corpusManifest.counts.rootDocs} Root Docs)
                 </div>
                 <div className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-                  Pinned {REA_UPSTREAM_PROVENANCE.tag} · commit {REA_UPSTREAM_PROVENANCE.commitSha.slice(0, 12)} · tree {REA_UPSTREAM_PROVENANCE.treeSha.slice(0, 12)} · License: {REA_UPSTREAM_PROVENANCE.license} · Zero floating main links
+                  Pinned {REA_UPSTREAM_PROVENANCE.tag} · commit {REA_UPSTREAM_PROVENANCE.commitSha.slice(0, 12)} · {corpusManifest.counts.bundledLocalSnapshots}/142 upstream files bundled locally on disk · License: {REA_UPSTREAM_PROVENANCE.license}
                 </div>
               </div>
               <label className="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300 cursor-pointer shrink-0">

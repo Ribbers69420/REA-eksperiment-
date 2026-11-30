@@ -1,0 +1,39 @@
+{
+  "buf4097A": {
+    "node": "b587fa297299ce9c602e58292b51379402bf7b1074f6b18679c2fb871c917ca8",
+    "pureTs": "b587fa297299ce9c602e58292b51379402bf7b1074f6b18679c2fb871c917ca8",
+    "webCrypto": "b587fa297299ce9c602e58292b51379402bf7b1074f6b18679c2fb871c917ca8",
+    "engine": "webcrypto-subtle"
+  },
+  "buf4097B": {
+    "node": "d68e9b6ca6ef568622005e43007475e22f47e488041fb1afb2c0cfaa7fec673b",
+    "pureTs": "d68e9b6ca6ef568622005e43007475e22f47e488041fb1afb2c0cfaa7fec673b",
+    "webCrypto": "d68e9b6ca6ef568622005e43007475e22f47e488041fb1afb2c0cfaa7fec673b",
+    "engine": "webcrypto-subtle"
+  },
+  "buf70kA": {
+    "node": "3fae6cd00ea49012b46e80fd800c29af9d7757fc41c2586dee0a05b5244f382a",
+    "streaming": "3fae6cd00ea49012b46e80fd800c29af9d7757fc41c2586dee0a05b5244f382a",
+    "blobRecord": {
+      "inputArtifactId": "3fae6cd00ea49012b46e80fd800c29af9d7757fc41c2586dee0a05b5244f382a",
+      "displayEvidenceId": "ev_3fae6cd00ea49012b46e80fd",
+      "actualByteLength": 70000,
+      "bytesProcessed": 70000,
+      "hashScope": "full_file",
+      "requestedEngine": "webcrypto-subtle",
+      "executedEngine": "webcrypto-subtle",
+      "independentVerificationEngine": null,
+      "expectedDigest": null,
+      "observedDigest": "3fae6cd00ea49012b46e80fd800c29af9d7757fc41c2586dee0a05b5244f382a",
+      "durationMs": 1.56,
+      "status": "computed_single_engine",
+      "failureReason": null,
+      "softwareRevision": "rea-workbench-m2.1",
+      "runId": "hash_mx2iasbn_926ad9df"
+    }
+  },
+  "buf70kB": {
+    "node": "8dddeacfdea3e453f3380f5c7f1630e24608e780ddb7ad9c8f0ca0a7462331fe",
+    "streaming": "8dddeacfdea3e453f3380f5c7f1630e24608e780ddb7ad9c8f0ca0a7462331fe"
+  }
+}

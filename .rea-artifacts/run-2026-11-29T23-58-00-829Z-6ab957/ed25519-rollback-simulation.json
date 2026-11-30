@@ -1,0 +1,98 @@
+{
+  "executionContext": "linux_filesystem_simulation",
+  "release1": {
+    "ok": true,
+    "finalState": "COMMITTED",
+    "activeReleaseVersion": "2.0.1",
+    "activeReleaseSequence": 1,
+    "rollbackTriggered": false,
+    "failureReason": null,
+    "executionContext": "linux_filesystem_simulation",
+    "userArchivePreservedBitForBit": true,
+    "journal": [
+      {
+        "timestamp": "2026-11-29T23:58:07.204Z",
+        "state": "STAGED",
+        "releaseVersion": "2.0.1",
+        "releaseSequence": 1,
+        "detail": "Staged 1 release file(s)."
+      },
+      {
+        "timestamp": "2026-11-29T23:58:07.205Z",
+        "state": "VERIFIED",
+        "releaseVersion": "2.0.1",
+        "releaseSequence": 1,
+        "detail": "Ed25519 signature (ed25519_99010383b84a4fa1) and all file digests verified."
+      },
+      {
+        "timestamp": "2026-11-29T23:58:07.206Z",
+        "state": "ACTIVATION_PENDING",
+        "releaseVersion": "2.0.1",
+        "releaseSequence": 1,
+        "detail": "Promoted staged bundle into versioned slot rel-seq-1-2.0.1."
+      },
+      {
+        "timestamp": "2026-11-29T23:58:07.206Z",
+        "state": "HEALTH_CHECKING",
+        "releaseVersion": "2.0.1",
+        "releaseSequence": 1,
+        "detail": "Running post-activation release health probe."
+      },
+      {
+        "timestamp": "2026-11-29T23:58:07.206Z",
+        "state": "COMMITTED",
+        "releaseVersion": "2.0.1",
+        "releaseSequence": 1,
+        "detail": "Release 2.0.1 committed cleanly (v1 healthy)."
+      }
+    ]
+  },
+  "release2Rollback": {
+    "ok": false,
+    "finalState": "ROLLED_BACK",
+    "activeReleaseVersion": "2.0.1",
+    "activeReleaseSequence": 1,
+    "rollbackTriggered": true,
+    "failureReason": "Health probe failed: Simulated post-update health probe failure",
+    "executionContext": "linux_filesystem_simulation",
+    "userArchivePreservedBitForBit": true,
+    "journal": [
+      {
+        "timestamp": "2026-11-29T23:58:07.207Z",
+        "state": "STAGED",
+        "releaseVersion": "2.0.2",
+        "releaseSequence": 2,
+        "detail": "Staged 1 release file(s)."
+      },
+      {
+        "timestamp": "2026-11-29T23:58:07.207Z",
+        "state": "VERIFIED",
+        "releaseVersion": "2.0.2",
+        "releaseSequence": 2,
+        "detail": "Ed25519 signature (ed25519_99010383b84a4fa1) and all file digests verified."
+      },
+      {
+        "timestamp": "2026-11-29T23:58:07.208Z",
+        "state": "ACTIVATION_PENDING",
+        "releaseVersion": "2.0.2",
+        "releaseSequence": 2,
+        "detail": "Promoted staged bundle into versioned slot rel-seq-2-2.0.2."
+      },
+      {
+        "timestamp": "2026-11-29T23:58:07.208Z",
+        "state": "HEALTH_CHECKING",
+        "releaseVersion": "2.0.2",
+        "releaseSequence": 2,
+        "detail": "Running post-activation release health probe."
+      },
+      {
+        "timestamp": "2026-11-29T23:58:07.209Z",
+        "state": "ROLLED_BACK",
+        "releaseVersion": "2.0.2",
+        "releaseSequence": 2,
+        "detail": "Rolled back to 2.0.1 (seq 1): Health probe failed: Simulated post-update health probe failure"
+      }
+    ]
+  },
+  "userArtifactStorePreserved": true
+}

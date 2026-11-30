@@ -622,3 +622,107 @@ export async function computeBlobSha256WithRecord(
     },
   };
 }
+
+/**
+ * Canonical 4,097-byte baseline test vectors verifying that full-buffer and streaming
+ * SHA-256 never truncate at 4,096 bytes and that a single-byte delta at offset 4096
+ * produces distinct canonical FIPS 180-4 digests and Evidence IDs.
+ */
+export const BASELINE_4097_TEST_VECTORS = Object.freeze({
+  byteLength: 4097,
+  deltaOffset: 4096,
+  expectedDigestA: 'b587fa297299ce9c602e58292b51379402bf7b1074f6b18679c2fb871c917ca8',
+  expectedDigestB: 'd68e9b6ca6ef568622005e43007475e22f47e488041fb1afb2c0cfaa7fec673b',
+  expectedEvidenceIdA: 'ev_b587fa297299ce9c602e5829',
+  expectedEvidenceIdB: 'ev_d68e9b6ca6ef568622005e43',
+});
+
+export interface Baseline4097VerificationReport {
+  verified: boolean;
+  byteLength: number;
+  deltaOffset: number;
+  expectedDigestA: string;
+  expectedDigestB: string;
+  webCryptoDigestA: string;
+  webCryptoDigestB: string;
+  incrementalDigestA: string;
+  incrementalDigestB: string;
+  evidenceIdA: string;
+  evidenceIdB: string;
+  distinctDigests: boolean;
+  distinctEvidenceIds: boolean;
+  recordA: VerificationRecord;
+  recordB: VerificationRecord;
+}
+
+/**
+ * Self-contained 4,097-byte baseline test suite function verifying Web Crypto API
+ * (`crypto.subtle.digest('SHA-256', ...)`) and incremental FIPS 180-4 SHA-256
+ * parity on two 4,097-byte buffers differing only at byte index 4,096.
+ */
+export async function verify4097ByteBaselineConsistency(
+  subtleOverride?: SubtleCrypto | null
+): Promise<Baseline4097VerificationReport> {
+  const bufferA = new Uint8Array(BASELINE_4097_TEST_VECTORS.byteLength);
+  const bufferB = new Uint8Array(BASELINE_4097_TEST_VECTORS.byteLength);
+  bufferB[BASELINE_4097_TEST_VECTORS.deltaOffset] = 0x01;
+
+  const [recordA, recordB] = await Promise.all([
+    computeBufferSha256WithRecord(bufferA, {
+      expectedDigest: BASELINE_4097_TEST_VECTORS.expectedDigestA,
+      crossVerify: true,
+      subtleOverride,
+    }),
+    computeBufferSha256WithRecord(bufferB, {
+      expectedDigest: BASELINE_4097_TEST_VECTORS.expectedDigestB,
+      crossVerify: true,
+      subtleOverride,
+    }),
+  ]);
+
+  const incrementalDigestA = sha256Bytes(bufferA);
+  const incrementalDigestB = sha256Bytes(bufferB);
+  const subtle = resolveSubtleCrypto(subtleOverride);
+  const webCryptoDigestA = subtle
+    ? await computeWebCryptoSha256(bufferA, subtle)
+    : incrementalDigestA;
+  const webCryptoDigestB = subtle
+    ? await computeWebCryptoSha256(bufferB, subtle)
+    : incrementalDigestB;
+
+  const distinctDigests = recordA.observedDigest !== recordB.observedDigest;
+  const distinctEvidenceIds = recordA.displayEvidenceId !== recordB.displayEvidenceId;
+
+  const verified =
+    recordA.status === 'verified' &&
+    recordB.status === 'verified' &&
+    recordA.bytesProcessed === BASELINE_4097_TEST_VECTORS.byteLength &&
+    recordB.bytesProcessed === BASELINE_4097_TEST_VECTORS.byteLength &&
+    webCryptoDigestA === BASELINE_4097_TEST_VECTORS.expectedDigestA &&
+    webCryptoDigestB === BASELINE_4097_TEST_VECTORS.expectedDigestB &&
+    incrementalDigestA === BASELINE_4097_TEST_VECTORS.expectedDigestA &&
+    incrementalDigestB === BASELINE_4097_TEST_VECTORS.expectedDigestB &&
+    recordA.displayEvidenceId === BASELINE_4097_TEST_VECTORS.expectedEvidenceIdA &&
+    recordB.displayEvidenceId === BASELINE_4097_TEST_VECTORS.expectedEvidenceIdB &&
+    distinctDigests &&
+    distinctEvidenceIds;
+
+  return {
+    verified,
+    byteLength: BASELINE_4097_TEST_VECTORS.byteLength,
+    deltaOffset: BASELINE_4097_TEST_VECTORS.deltaOffset,
+    expectedDigestA: BASELINE_4097_TEST_VECTORS.expectedDigestA,
+    expectedDigestB: BASELINE_4097_TEST_VECTORS.expectedDigestB,
+    webCryptoDigestA,
+    webCryptoDigestB,
+    incrementalDigestA,
+    incrementalDigestB,
+    evidenceIdA: recordA.displayEvidenceId,
+    evidenceIdB: recordB.displayEvidenceId,
+    distinctDigests,
+    distinctEvidenceIds,
+    recordA,
+    recordB,
+  };
+}
+

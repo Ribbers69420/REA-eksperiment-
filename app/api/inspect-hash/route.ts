@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { inspectBinaryHeaderBytes } from '@/lib/rea-static-analyzer';
 import { formatDisplayEvidenceId, type VerificationRecord } from '@/lib/crypto';
+import { SECURE_API_HEADERS } from '@/lib/local-auth-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -110,7 +111,10 @@ export async function POST(req: NextRequest) {
     if (contentType.includes('application/json')) {
       const bounded = await readBoundedRequestBytes(req, MAX_JSON_BODY_BYTES);
       if (!bounded.ok) {
-        return NextResponse.json({ error: bounded.error }, { status: bounded.status });
+        return NextResponse.json(
+          { error: bounded.error },
+          { status: bounded.status, headers: SECURE_API_HEADERS }
+        );
       }
       const body = JSON.parse(bounded.buffer.toString('utf8')) as {
         fileName?: unknown;
@@ -122,18 +126,24 @@ export async function POST(req: NextRequest) {
       if (typeof body.base64 !== 'string') {
         return NextResponse.json(
           { error: 'Expected non-empty base64 string or application/octet-stream body.' },
-          { status: 400 }
+          { status: 400, headers: SECURE_API_HEADERS }
         );
       }
       const decoded = validateAndDecodeBase64Strict(body.base64, MAX_UPLOAD_BYTES);
       if (!decoded.ok) {
-        return NextResponse.json({ error: decoded.error }, { status: decoded.status });
+        return NextResponse.json(
+          { error: decoded.error },
+          { status: decoded.status, headers: SECURE_API_HEADERS }
+        );
       }
       rawBytes = decoded.bytes;
     } else {
       const bounded = await readBoundedRequestBytes(req, MAX_UPLOAD_BYTES);
       if (!bounded.ok) {
-        return NextResponse.json({ error: bounded.error }, { status: bounded.status });
+        return NextResponse.json(
+          { error: bounded.error },
+          { status: bounded.status, headers: SECURE_API_HEADERS }
+        );
       }
       rawBytes = bounded.buffer;
     }
@@ -180,13 +190,13 @@ export async function POST(req: NextRequest) {
       },
       {
         status: 200,
-        headers: { 'X-Content-Type-Options': 'nosniff' },
+        headers: SECURE_API_HEADERS,
       }
     );
   } catch {
     return NextResponse.json(
       { error: 'Unable to hash or inspect binary payload.' },
-      { status: 400 }
+      { status: 400, headers: SECURE_API_HEADERS }
     );
   }
 }

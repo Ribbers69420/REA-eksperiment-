@@ -8,6 +8,11 @@ import {
   verifyGeminiApiKeyLive,
   type ProbeOverrides,
 } from '@/lib/host-probe';
+import {
+  parseBoundedJsonBody,
+  SECURE_API_HEADERS,
+  verifyLocalMutationAuth,
+} from '@/lib/local-auth-guard';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -19,7 +24,7 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   const snapshot = collectHostProbe({}, { runFunctionalChecks: true });
   const report = buildReadinessReport(snapshot);
-  return NextResponse.json(report, { status: 200 });
+  return NextResponse.json(report, { status: 200, headers: SECURE_API_HEADERS });
 }
 
 /**
@@ -28,26 +33,42 @@ export async function GET() {
  * ONLY when `persist === true` (never by default).
  */
 export async function POST(req: NextRequest) {
+  const auth = verifyLocalMutationAuth(req);
+  if (!auth.authorized) {
+    return NextResponse.json(
+      { error: auth.reason || 'Unauthorized readiness mutation request.' },
+      { status: 403, headers: SECURE_API_HEADERS }
+    );
+  }
+
   try {
-    const body = await req.json().catch(() => ({}));
-    if (body?.resetDefaults === true) {
+    const parsed = await parseBoundedJsonBody(req, { maxBytes: 32 * 1024, allowEmpty: true });
+    if (!parsed.ok) {
+      return NextResponse.json(
+        { error: parsed.error },
+        { status: parsed.status, headers: SECURE_API_HEADERS }
+      );
+    }
+    const body = parsed.data;
+
+    if (body.resetDefaults === true) {
       clearManagedWorkbenchEnv();
     }
 
     const overrides: ProbeOverrides = {
-      ghidraPath: sanitizePathInput(body?.ghidraPath),
-      javaHome: sanitizePathInput(body?.javaHome),
-      hopperPath: sanitizePathInput(body?.hopperPath),
-      ghidraHeadlessMaxMem: sanitizePathInput(body?.ghidraHeadlessMaxMem),
-      reaStartupTimeoutMs: sanitizePathInput(body?.reaStartupTimeoutMs),
-      reaDecompileTimeoutSec: sanitizePathInput(body?.reaDecompileTimeoutSec),
-      reaAnalysisProvider: sanitizePathInput(body?.reaAnalysisProvider),
-      reaLogLevel: sanitizePathInput(body?.reaLogLevel),
+      ghidraPath: sanitizePathInput(body.ghidraPath),
+      javaHome: sanitizePathInput(body.javaHome),
+      hopperPath: sanitizePathInput(body.hopperPath),
+      ghidraHeadlessMaxMem: sanitizePathInput(body.ghidraHeadlessMaxMem),
+      reaStartupTimeoutMs: sanitizePathInput(body.reaStartupTimeoutMs),
+      reaDecompileTimeoutSec: sanitizePathInput(body.reaDecompileTimeoutSec),
+      reaAnalysisProvider: sanitizePathInput(body.reaAnalysisProvider),
+      reaLogLevel: sanitizePathInput(body.reaLogLevel),
     };
 
     const snapshot = collectHostProbe(overrides, { runFunctionalChecks: true });
 
-    if (body?.verifyGeminiLive === true) {
+    if (body.verifyGeminiLive === true) {
       const liveCheck = await verifyGeminiApiKeyLive();
       snapshot.functionalChecks = {
         ...(snapshot.functionalChecks || {}),
@@ -56,7 +77,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Opt-in persistence ONLY — probing and testing never write `.rea-runtime`
-    if (body?.persist === true) {
+    if (body.persist === true) {
       persistManagedWorkbenchEnv({
         ghidraPath: snapshot.env.ghidraInstallDir,
         javaHome: snapshot.env.javaHome,
@@ -70,11 +91,11 @@ export async function POST(req: NextRequest) {
     }
 
     const report = buildReadinessReport(snapshot);
-    return NextResponse.json(report, { status: 200 });
+    return NextResponse.json(report, { status: 200, headers: SECURE_API_HEADERS });
   } catch {
     return NextResponse.json(
       { error: 'Unable to execute setup validation probe.' },
-      { status: 400 }
+      { status: 400, headers: SECURE_API_HEADERS }
     );
   }
 }

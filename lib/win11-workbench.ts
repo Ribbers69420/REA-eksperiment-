@@ -435,7 +435,13 @@ export function getEffectiveMaxMem(state: Win11BuilderState): string {
 }
 
 export function psQuote(val: string): string {
-  return `"${String(val || '').replace(/`/g, '``').replace(/"/g, '`"')}"`;
+  const clean = String(val || '').replace(/[\0\r\n]/g, ' ');
+  return `"${clean.replace(/`/g, '``').replace(/\$/g, '`$').replace(/"/g, '`"')}"`;
+}
+
+export function sanitizeClientTarget(raw: string): string {
+  const cleaned = String(raw || '').replace(/[^a-zA-Z0-9_-]/g, '');
+  return cleaned || 'claude_code';
 }
 
 export function validateWin11Builder(state: Win11BuilderState): Win11BuilderValidation {
@@ -526,6 +532,13 @@ export function validateWin11Builder(state: Win11BuilderState): Win11BuilderVali
     );
   }
 
+  if (state.clientTarget && !/^[a-zA-Z0-9_-]+$/.test(state.clientTarget)) {
+    errors.push(
+      'Target --client identifier must contain only letters, digits, underscores, or hyphens.'
+    );
+    invalidFields.clientTarget = true;
+  }
+
   return { errors, warnings, invalidFields };
 }
 
@@ -570,7 +583,7 @@ function buildPsEnvLines(state: Win11BuilderState, indent: string): string[] {
 export function generateWin11PowerShell(state: Win11BuilderState): GeneratedPowerShellOutput {
   const nodeExe = state.nodePath.trim() || 'C:\\Program Files\\nodejs\\node.exe';
   const reaMjs = state.reaScript.trim() || 'C:\\tools\\rea\\scripts\\rea.mjs';
-  const client = state.clientTarget || 'claude_code';
+  const client = sanitizeClientTarget(state.clientTarget || 'claude_code');
   const lines: string[] = [
     '# ============================================================================',
     '# REA Offline Workbench — Generated Windows 11 PowerShell Script',

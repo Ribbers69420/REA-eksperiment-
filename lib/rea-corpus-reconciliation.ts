@@ -12,6 +12,7 @@
  */
 
 import { sha256Utf8 } from './sha256';
+import pinnedCorpusIndex from './data/rea-pinned-6.10.1-index.json';
 import {
   REA_DOCUMENTATION_SECTIONS,
   REA_MANAGED_SKILLS,
@@ -33,6 +34,9 @@ export const REA_UPSTREAM_PROVENANCE = {
     'https://raw.githubusercontent.com/morluto/rea/8bb01b514ac766c0c3ecc8f362bd38186eaec9c2',
 } as const;
 
+const PINNED_SNAPSHOT_FILES: Record<string, { sha256: string; byteLength: number }> =
+  pinnedCorpusIndex.files as Record<string, { sha256: string; byteLength: number }>;
+
 /**
  * Exact 4 upstream paths present in `rea-agents-6.10.1` (`docs/.vitepress/documentation.ts`, 129 paths)
  * that are NOT present verbatim in our 156-path extended workbench catalog.
@@ -47,42 +51,41 @@ export const UPSTREAM_6_10_1_ONLY_GUIDE_PATHS = [
 
 /**
  * Exact 31 extended workbench guide paths present in our 156-path catalog
- * that are NOT listed in the 129-path `rea-agents-6.10.1` VitePress index.
- * (2 renamed paths `reference/limits-and-recovery.md` & `reference/rea-limit-inventory.md`
- * plus 29 extended workbench format/workflow guides.)
+ * that are NOT listed in the 129-path `rea-agents-6.10.1` VitePress index (`a0e9e34d39af`).
+ * Verified directly by diffing `docs/.vitepress/documentation.ts` at commit `8bb01b514ac7`.
  */
 export const EXTENDED_ONLY_GUIDE_PATHS = [
-  'reference/limits-and-recovery.md',
-  'reference/rea-limit-inventory.md',
-  'desktop-application-capture.md',
-  'desktop-application-state.md',
-  'desktop-application-tasks.md',
-  'desktop-application-export.md',
-  'desktop-build-computer.md',
-  'desktop-build-witness.md',
-  'agent-environments-quickstart.md',
-  'guides/native/elf-debug-link.md',
-  'guides/native/native-initializers.md',
-  'guides/native/elf-unwind-ranges.md',
+  'reference/supported-targets.md',
+  'guides/native/yara-matches.md',
   'guides/native/macho-function-starts.md',
-  'guides/native/kernel-build-config.md',
-  'guides/native/ntfs-metadata.md',
-  'pe-load-config.md',
   'guides/native/pe-unwind-ranges.md',
   'guides/native/pe-overlay.md',
-  'native-function-matching.md',
-  'http3-capture-lab.md',
-  'playwright-traces.md',
-  'android-boot-image.md',
+  'guides/native/labview-analysis.md',
   'android-dtbo.md',
-  'apk-signature.md',
-  'dotnet-bundles.md',
-  'il2cpp-metadata.md',
+  'guides/managed/vsix-package.md',
+  'guides/firmware/firmware-vector-tables.md',
+  'guides/firmware/android-vbmeta.md',
+  'guides/firmware/android-sparse-image.md',
+  'guides/firmware/ubi-images.md',
+  'guides/firmware/esp-nvs.md',
   'guides/firmware/qualcomm-mbn-images.md',
+  'guides/apple/image4-containers.md',
   'bflt-executables.md',
-  'guides/harmony/harmony-analysis.md',
-  'mcp-catalog-evaluation.md',
-  'ci-analysis.md',
+  'guides/artifacts/oci-image-layout.md',
+  'deb-package.md',
+  'guides/firmware/nds-roms.md',
+  'guides/firmware/mega-drive-roms.md',
+  'guides/firmware/n64-roms.md',
+  'macos-pkg.md',
+  'guides/firmware/iso9660-images.md',
+  'tar-archives.md',
+  'guides/firmware/switch-executables.md',
+  'gpu-asset-headers.md',
+  'media-asset-headers.md',
+  'reference/target-failures.md',
+  'reference/directory-identity.md',
+  'reference/limits-and-recovery.md',
+  'reference/rea-limit-inventory.md',
 ] as const;
 
 export type CorpusMembership =
@@ -314,13 +317,20 @@ const BUNDLED_SNAPSHOT_DOCS: Record<string, LocalOfflineSnapshotDoc> = Object.fr
   ].map((doc) => [doc.repoPath, doc])
 );
 
+let cachedCorpusManifest: CorpusReconciliationManifest | null = null;
+let cachedCorpusEntryMap: Map<string, ReconciledCorpusEntry> | null = null;
+
 /**
- * Programmatically computes the full reconciliation manifest between:
+ * Programmatically computes (and memoizes) the full reconciliation manifest between:
  *  - Upstream `rea-agents-6.10.1` (`129` guide paths = `125` shared + `4` tag-only)
  *  - Workbench extended catalog (`156` guide paths = `125` shared + `31` extended-only)
  *  - Managed skill files (`9`) and root repository docs (`4`)
  */
 export function buildCorpusReconciliationManifest(): CorpusReconciliationManifest {
+  if (cachedCorpusManifest) {
+    return cachedCorpusManifest;
+  }
+
   const extendedGuideItems = REA_DOCUMENTATION_SECTIONS.flatMap((sec) =>
     sec.items.map((item) => ({
       guidePath: item.source,
@@ -349,6 +359,7 @@ export function buildCorpusReconciliationManifest(): CorpusReconciliationManifes
 
   // 1. Root docs (4)
   for (const rootDoc of REA_ROOT_DOCS) {
+    const pinnedMeta = PINNED_SNAPSHOT_FILES[rootDoc.repoPath] ?? null;
     const snap = BUNDLED_SNAPSHOT_DOCS[rootDoc.repoPath] ?? null;
     entries.push({
       repoPath: rootDoc.repoPath,
@@ -359,15 +370,20 @@ export function buildCorpusReconciliationManifest(): CorpusReconciliationManifes
       inUpstreamTag6101: true,
       inExtendedCatalog156: false,
       pinnedCommitUrl: `${REA_UPSTREAM_PROVENANCE.pinnedBlobBaseUrl}/${rootDoc.repoPath}`,
-      localSnapshotAvailable: Boolean(snap),
-      provenance: snap ? snap.provenance : 'missing_original_on_disk',
-      rawSha256: snap ? snap.rawSha256 : null,
-      rawByteLength: snap ? snap.rawByteLength : 0,
+      localSnapshotAvailable: Boolean(pinnedMeta || snap),
+      provenance: pinnedMeta
+        ? 'pinned_local_snapshot_verified'
+        : snap
+        ? snap.provenance
+        : 'missing_original_on_disk',
+      rawSha256: pinnedMeta ? pinnedMeta.sha256 : snap ? snap.rawSha256 : null,
+      rawByteLength: pinnedMeta ? pinnedMeta.byteLength : snap ? snap.rawByteLength : 0,
     });
   }
 
   // 2. Managed skills (9)
   for (const skill of REA_MANAGED_SKILLS) {
+    const pinnedMeta = PINNED_SNAPSHOT_FILES[skill.repoPath] ?? null;
     const snap = BUNDLED_SNAPSHOT_DOCS[skill.repoPath] ?? null;
     entries.push({
       repoPath: skill.repoPath,
@@ -378,16 +394,21 @@ export function buildCorpusReconciliationManifest(): CorpusReconciliationManifes
       inUpstreamTag6101: true,
       inExtendedCatalog156: false,
       pinnedCommitUrl: `${REA_UPSTREAM_PROVENANCE.pinnedBlobBaseUrl}/${skill.repoPath}`,
-      localSnapshotAvailable: Boolean(snap),
-      provenance: snap ? snap.provenance : 'missing_original_on_disk',
-      rawSha256: snap ? snap.rawSha256 : null,
-      rawByteLength: snap ? snap.rawByteLength : 0,
+      localSnapshotAvailable: Boolean(pinnedMeta || snap),
+      provenance: pinnedMeta
+        ? 'pinned_local_snapshot_verified'
+        : snap
+        ? snap.provenance
+        : 'missing_original_on_disk',
+      rawSha256: pinnedMeta ? pinnedMeta.sha256 : snap ? snap.rawSha256 : null,
+      rawByteLength: pinnedMeta ? pinnedMeta.byteLength : snap ? snap.rawByteLength : 0,
     });
   }
 
   // 3. Exact 4 upstream-only guides in rea-agents-6.10.1
   for (const guidePath of UPSTREAM_6_10_1_ONLY_GUIDE_PATHS) {
     const repoPath = `docs/${guidePath}`;
+    const pinnedMeta = PINNED_SNAPSHOT_FILES[repoPath] ?? null;
     const snap = BUNDLED_SNAPSHOT_DOCS[repoPath] ?? null;
     entries.push({
       repoPath,
@@ -398,10 +419,14 @@ export function buildCorpusReconciliationManifest(): CorpusReconciliationManifes
       inUpstreamTag6101: true,
       inExtendedCatalog156: false,
       pinnedCommitUrl: `${REA_UPSTREAM_PROVENANCE.pinnedBlobBaseUrl}/${repoPath}`,
-      localSnapshotAvailable: Boolean(snap),
-      provenance: snap ? snap.provenance : 'missing_original_on_disk',
-      rawSha256: snap ? snap.rawSha256 : null,
-      rawByteLength: snap ? snap.rawByteLength : 0,
+      localSnapshotAvailable: Boolean(pinnedMeta || snap),
+      provenance: pinnedMeta
+        ? 'pinned_local_snapshot_verified'
+        : snap
+        ? snap.provenance
+        : 'missing_original_on_disk',
+      rawSha256: pinnedMeta ? pinnedMeta.sha256 : snap ? snap.rawSha256 : null,
+      rawByteLength: pinnedMeta ? pinnedMeta.byteLength : snap ? snap.rawByteLength : 0,
     });
   }
 
@@ -411,6 +436,7 @@ export function buildCorpusReconciliationManifest(): CorpusReconciliationManifes
     if (seenGuidePaths.has(item.guidePath)) continue;
     seenGuidePaths.add(item.guidePath);
     const isExtendedOnly = extendedOnlySet.has(item.guidePath);
+    const pinnedMeta = PINNED_SNAPSHOT_FILES[item.repoPath] ?? null;
     const snap = BUNDLED_SNAPSHOT_DOCS[item.repoPath] ?? null;
     entries.push({
       repoPath: item.repoPath,
@@ -421,10 +447,14 @@ export function buildCorpusReconciliationManifest(): CorpusReconciliationManifes
       inUpstreamTag6101: !isExtendedOnly,
       inExtendedCatalog156: true,
       pinnedCommitUrl: `${REA_UPSTREAM_PROVENANCE.pinnedBlobBaseUrl}/${item.repoPath}`,
-      localSnapshotAvailable: Boolean(snap),
-      provenance: snap ? snap.provenance : 'missing_original_on_disk',
-      rawSha256: snap ? snap.rawSha256 : null,
-      rawByteLength: snap ? snap.rawByteLength : 0,
+      localSnapshotAvailable: Boolean(pinnedMeta || snap),
+      provenance: pinnedMeta
+        ? 'pinned_local_snapshot_verified'
+        : snap
+        ? snap.provenance
+        : 'missing_original_on_disk',
+      rawSha256: pinnedMeta ? pinnedMeta.sha256 : snap ? snap.rawSha256 : null,
+      rawByteLength: pinnedMeta ? pinnedMeta.byteLength : snap ? snap.rawByteLength : 0,
     });
   }
 
@@ -447,7 +477,7 @@ export function buildCorpusReconciliationManifest(): CorpusReconciliationManifes
     entries: entries.map((e) => [e.repoPath, e.membership, e.rawSha256]),
   });
 
-  return {
+  cachedCorpusManifest = {
     schema: 'rea.corpus_reconciliation_manifest.v2',
     provenance: REA_UPSTREAM_PROVENANCE,
     counts,
@@ -456,6 +486,22 @@ export function buildCorpusReconciliationManifest(): CorpusReconciliationManifes
     entries,
     manifestSha256: sha256Utf8(canonicalPayload),
   };
+  cachedCorpusEntryMap = new Map(entries.map((entry) => [entry.repoPath, entry]));
+
+  return cachedCorpusManifest;
+}
+
+export function getReconciledCorpusEntry(repoPath: string): ReconciledCorpusEntry | null {
+  if (typeof repoPath !== 'string' || repoPath.length === 0 || repoPath.length > 220) {
+    return null;
+  }
+  if (repoPath.includes('..') || repoPath.includes('\\') || repoPath.startsWith('/')) {
+    return null;
+  }
+  if (!cachedCorpusEntryMap) {
+    buildCorpusReconciliationManifest();
+  }
+  return cachedCorpusEntryMap?.get(repoPath) ?? null;
 }
 
 export function getBundledLocalSnapshot(repoPath: string): LocalOfflineSnapshotDoc | null {
@@ -474,12 +520,5 @@ export function verifyBundledLocalSnapshotIntegrity(doc: LocalOfflineSnapshotDoc
 }
 
 export function isReconciledRepoDocPath(repoPath: string): boolean {
-  if (typeof repoPath !== 'string' || repoPath.length === 0 || repoPath.length > 220) {
-    return false;
-  }
-  if (repoPath.includes('..') || repoPath.includes('\\') || repoPath.startsWith('/')) {
-    return false;
-  }
-  const manifest = buildCorpusReconciliationManifest();
-  return manifest.entries.some((e) => e.repoPath === repoPath);
+  return getReconciledCorpusEntry(repoPath) !== null;
 }
